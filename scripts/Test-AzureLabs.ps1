@@ -1,12 +1,13 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Checks that the selected labs, both by default, are configured and reachable on the lab platform. Read-only.
+Checks that the selected labs, all four by default, are configured and reachable on the lab platform. Read-only.
 
 .DESCRIPTION
-Reads the web apps, plan, app settings, sign-in configuration, model deployments, role assignments and the sign-in
-registration's callbacks in the resource group you name, then requests each app anonymously and expects a redirect to
-sign-in. It creates, changes and deletes nothing, signs in to no app and calls no model. To confirm live inference,
+Reads the web apps, plan, app settings, sign-in configuration, model deployments, role assignments, Lab 004's storage
+account and the sign-in registration's callbacks in the resource group you name, then requests each app anonymously and
+expects a redirect to
+sign-in. It creates, changes and deletes nothing, signs in to no app and calls no model or agent. To confirm live inference,
 sign in to each app afterwards and run one synthetic request.
 
 Pass -DecisionCapacity and -ChatCapacity with the values infra/Deploy-Labs.ps1 -WhatIfOnly printed to require them;
@@ -17,8 +18,8 @@ param(
     # Name or ID of the subscription you chose. Required on purpose: the CLI default is never assumed.
     [Parameter(Mandatory)] [string]$Subscription,
     [string]$ResourceGroup = 'rg-foundry-field-notes-labs',
-    # Labs to check, as deployed with Deploy-Labs.ps1 -Labs. 1 and 2 work too.
-    [ValidatePattern('^0?[12]$')] [string[]]$Labs = @('01', '02'),
+    # Labs to check, as deployed with Deploy-Labs.ps1 -Labs. 1, 2, 3 and 4 work too.
+    [ValidatePattern('^0?[1234]$')] [string[]]$Labs = @('01', '02', '03', '04'),
     # Expected capacity of the Microsoft-Decision-1 deployment (requests per minute).
     [ValidateRange(1, [int]::MaxValue)] [int]$DecisionCapacity,
     # Expected capacity of the chat model deployment (thousands of tokens per minute).
@@ -58,8 +59,14 @@ function Report([bool]$Passed, [string]$Label) {
     Write-Output "$(if ($Passed) { 'PASS' } else { 'FAIL' }) $Label"
 }
 
-# Foundry User (formerly Azure AI User), the inference role both labs assign to their app identities.
+# Foundry User (formerly Azure AI User), the role Labs 001 to 003 assign to their app identity: Labs 001 and 002 on the
+# Foundry resource, Lab 003 on its own project only. Lab 004's app only calls an agent endpoint, so it holds Foundry
+# Agent Consumer on its project.
 $foundryUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+$agentConsumerRoleId = 'eed3b665-ab3a-47b6-8f48-c9382fb1dad6'
+# Lab 003's and Lab 004's agents name their model deployment in the repository's definitions, not in an app setting.
+$agentModelDeployment = (Get-Content -Raw (Join-Path $PSScriptRoot '../samples/03-bid-clarification-desk/src/BidClarificationDesk/Agent/agent.json') | ConvertFrom-Json).model
+$invoiceAgentModelDeployment = (Get-Content -Raw (Join-Path $PSScriptRoot '../samples/04-invoice-review-agent/infra/hosted-agent.json') | ConvertFrom-Json).modelDeployment
 # What the platform template deploys (infra/platform.bicep and infra/main.bicep); Test-AzureScripts.ps1 keeps them in sync.
 $decisionModel = @{ Name = 'Microsoft-Decision-1'; Version = '1' }
 $chatModel = @{ Name = 'gpt-6-luna'; Version = '2026-09-22' }
@@ -71,7 +78,7 @@ try {
     $sub = $account.id
     $apps = @(Invoke-Az webapp list --resource-group $ResourceGroup --subscription $sub `
         --query "[?tags.project=='foundry-field-notes'].{name: name, lab: tags.lab, state: state, host: defaultHostName, plan: appServicePlanId, id: id}" -o json | ConvertFrom-Json)
-    $titles = @{ '01' = 'Lab 001'; '02' = 'Lab 002' }
+    $titles = @{ '01' = 'Lab 001'; '02' = 'Lab 002'; '03' = 'Lab 003'; '04' = 'Lab 004' }
     $labNames = [ordered]@{}
     foreach ($lab in @($Labs | ForEach-Object { '{0:D2}' -f [int]$_ } | Select-Object -Unique | Sort-Object)) { $labNames[$lab] = $titles[$lab] }
     $found = @{}
@@ -87,7 +94,7 @@ try {
 
     $plans = @($found.Values.plan | Select-Object -Unique)
     $tier = Invoke-Az appservice plan show --ids $plans[0] --query sku.name -o tsv
-    if ($labNames.Count -gt 1) { Report ($plans.Count -eq 1) "Both labs share one App Service plan ($($plans[0].Split('/')[-1]), $tier)" }
+    if ($labNames.Count -gt 1) { Report ($plans.Count -eq 1) "The selected labs share one App Service plan ($($plans[0].Split('/')[-1]), $tier)" }
     else { Write-Output "INFO $(@($labNames.Values)[0]) runs on App Service plan $($plans[0].Split('/')[-1]) ($tier)" }
 
     $settings = @{}
@@ -101,7 +108,7 @@ try {
         $settings[$lab] = $values
         $auth[$lab] = Invoke-Az rest --method get --url "https://management.azure.com$($app.id)/config/authsettingsV2?api-version=2024-04-01" --query properties -o json | ConvertFrom-Json
     }
-    $one = $settings['01']; $two = $settings['02']
+    $one = $settings['01']; $two = $settings['02']; $three = $settings['03']; $four = $settings['04']
     # Lab 002 trims its deployment names and model label, so the check does too.
     $decision = "$($two.FOUNDRY_DECISION_DEPLOYMENT)".Trim()
     $second = "$($two.FOUNDRY_ESCALATION_DEPLOYMENT)".Trim()
@@ -109,6 +116,18 @@ try {
     $oneEndpoint = if (Test-HttpsUrl $one.FOUNDRY_PROJECT_ENDPOINT) { $one.FOUNDRY_PROJECT_ENDPOINT }
     $twoValue = "$($two.FOUNDRY_RESOURCE_ENDPOINT)".Trim()
     $twoEndpoint = if ((Test-HttpsUrl $twoValue) -and ([uri]$twoValue).AbsolutePath -notlike '*/api/projects*') { $twoValue }
+    # Lab 003 accepts only a project endpoint, and trims its settings; an empty agent name means rfi-drafter.
+    $threeValue = "$($three.FOUNDRY_PROJECT_ENDPOINT)".Trim()
+    $threeEndpoint = if ((Test-HttpsUrl $threeValue) -and ([uri]$threeValue).AbsolutePath -match '^/api/projects/[A-Za-z0-9._-]{1,64}/?$') { $threeValue }
+    $threeProject = if ($threeEndpoint) { ([uri]$threeEndpoint).AbsolutePath.Trim('/').Split('/')[-1] }
+    $agentName = if ("$($three.FOUNDRY_RFI_AGENT)".Trim()) { "$($three.FOUNDRY_RFI_AGENT)".Trim() } else { 'rfi-drafter' }
+    $agentVersion = "$($three.FOUNDRY_RFI_AGENT_VERSION)".Trim()
+    # Lab 004 calls its hosted agent's own Invocations endpoint, which names the project and the agent; it trims both settings.
+    $fourValue = "$($four.INVOICE_AGENT_ENDPOINT)".Trim()
+    $fourPath = if (Test-HttpsUrl $fourValue) { [regex]::Match(([uri]$fourValue).AbsolutePath, '^/api/projects/([A-Za-z0-9._-]{1,64})/agents/([A-Za-z0-9-]{1,63})/endpoint/protocols/invocations$') }
+    $fourEndpoint = if ($fourPath -and $fourPath.Success) { $fourValue }
+    $fourProject = if ($fourEndpoint) { $fourPath.Groups[1].Value }
+    $invoiceAgent = if ($fourEndpoint) { $fourPath.Groups[2].Value }
     # The apps compare these values case-sensitively, so the check does too.
     if ($labNames.Contains('01')) {
         Report ($oneEndpoint -and $one.FOUNDRY_MODEL -and $one.FOUNDRY_CREDENTIAL -ceq 'managed-identity' -and $one.SUPPORT_SIGNAL_LIVE_ONLY -ceq 'true') `
@@ -124,6 +143,19 @@ try {
             Report ($second -ne $decision) "Lab 002 settings: the decision and second-model deployments differ ('$decision', '$second')"
         }
         else { Report $false 'Lab 002 settings: no second model. Redeploy with infra/Deploy-Labs.ps1.' }
+    }
+    if ($labNames.Contains('03')) {
+        Report ($threeEndpoint -and $agentVersion -match '^[A-Za-z0-9-]{1,63}$' -and $three.FOUNDRY_CREDENTIAL -ceq 'managed-identity') `
+            "Lab 003 settings: HTTPS project endpoint$(if ($threeProject) { " ($threeProject)" }), agent '$agentName' pinned to version '$agentVersion', managed identity"
+    }
+    if ($labNames.Contains('04')) {
+        Report ($fourEndpoint -and "$($four.INVOICE_AGENT_CREDENTIAL)".Trim() -ceq 'managed-identity') `
+            "Lab 004 settings: HTTPS Invocations endpoint of a hosted agent$(if ($fourEndpoint) { " ($invoiceAgent in $fourProject)" }), managed identity"
+        # The agent reads the records with its own identity, so the account must accept Microsoft Entra tokens only.
+        $stores = @(Invoke-Az storage account list --resource-group $ResourceGroup --subscription $sub `
+            --query "[?tags.project=='foundry-field-notes' && tags.lab=='04'].{name: name, sharedKey: allowSharedKeyAccess, publicBlob: allowBlobPublicAccess}" -o json | ConvertFrom-Json)
+        Report ($stores.Count -eq 1 -and $stores[0].sharedKey -eq $false -and $stores[0].publicBlob -eq $false) `
+            "Lab 004: one storage account for the records, without shared keys or anonymous access (found $($stores.Count)$(if ($stores.Count -eq 1) { ": $($stores[0].name), shared keys $(if ($stores[0].sharedKey -eq $false) { 'off' } else { 'on' }), anonymous access $(if ($stores[0].publicBlob -eq $false) { 'off' } else { 'on' })" }))"
     }
 
     $clientIds = @()
@@ -144,7 +176,7 @@ try {
     $foundryAccounts = @(Invoke-Az cognitiveservices account list --resource-group $ResourceGroup --subscription $sub -o json | ConvertFrom-Json)
     $labAccount = [ordered]@{}
     foreach ($lab in $labNames.Keys) {
-        $endpoint = if ($lab -eq '01') { $oneEndpoint } else { $twoEndpoint }
+        $endpoint = switch ($lab) { '01' { $oneEndpoint } '02' { $twoEndpoint } '03' { $threeEndpoint } '04' { $fourEndpoint } }
         if (!$endpoint) { continue }
         $match = Find-FoundryAccount $foundryAccounts $endpoint
         $hostName = ([uri]$endpoint).Host
@@ -152,9 +184,11 @@ try {
         if ($match) { $labAccount[$lab] = $match }
     }
     # The platform template manages every model deployment the labs call, so each must have the model, version and
-    # type it deploys: Microsoft-Decision-1 for Lab 002's decisions, the chat model for Lab 001 and second opinions.
+    # type it deploys: Microsoft-Decision-1 for Lab 002's decisions, the chat model for Lab 001, second opinions and
+    # the agents of Labs 003 and 004.
     $chatExpected = @{ Model = $chatModel.Name; Version = $chatModel.Version; Capacity = $ChatCapacity }
-    $labDeployments = @{ '01' = [ordered]@{}; '02' = [ordered]@{} }
+    $labDeployments = @{ '01' = [ordered]@{}; '02' = [ordered]@{}; '03' = [ordered]@{ $agentModelDeployment = $chatExpected }
+        '04' = [ordered]@{ $invoiceAgentModelDeployment = $chatExpected } }
     if ($one.FOUNDRY_MODEL) { $labDeployments['01'][$one.FOUNDRY_MODEL] = $chatExpected }
     if ($decision) {
         $labDeployments['02'][$decision] = @{ Model = $decisionModel.Name; Version = $decisionModel.Version; Capacity = $DecisionCapacity }
@@ -193,8 +227,15 @@ try {
         $foundryId = $labAccount[$labsHere[0]].id
         foreach ($lab in $labsHere) {
             $principal = Invoke-Az webapp identity show --resource-group $ResourceGroup --name $found[$lab].name --subscription $sub --query principalId -o tsv
-            $roles = @(Invoke-Az role assignment list --assignee $principal --scope $foundryId --include-inherited --subscription $sub --query '[].roleDefinitionId' -o json | ConvertFrom-Json)
-            Report (@($roles | Where-Object { $_ -like "*/$foundryUserRoleId" }).Count -gt 0) "$($labNames[$lab]): the app's identity holds Foundry User on $foundry"
+            # The roles of Labs 003 and 004 are on their projects; inherited grants count, as they would for the app.
+            $scope, $where = switch ($lab) {
+                '03' { "$foundryId/projects/$threeProject", "project $threeProject on $foundry" }
+                '04' { "$foundryId/projects/$fourProject", "project $fourProject on $foundry" }
+                default { $foundryId, $foundry }
+            }
+            $roleId, $roleName = if ($lab -eq '04') { $agentConsumerRoleId, 'Foundry Agent Consumer' } else { $foundryUserRoleId, 'Foundry User' }
+            $roles = @(Invoke-Az role assignment list --assignee $principal --scope $scope --include-inherited --subscription $sub --query '[].roleDefinitionId' -o json | ConvertFrom-Json)
+            Report (@($roles | Where-Object { $_ -like "*/$roleId" }).Count -gt 0) "$($labNames[$lab]): the app's identity holds $roleName on $where"
         }
     }
 
@@ -230,4 +271,4 @@ finally {
 }
 Write-Output ''
 if ($script:failures) { Write-Output "$($script:failures) check(s) failed. Nothing was changed."; exit 1 }
-Write-Output 'All platform checks passed. Nothing was changed. Sign in to each app and run one synthetic request to confirm live inference.'
+Write-Output 'All platform checks passed. Nothing was changed. Sign in to each app and run one synthetic request to confirm live inference; Labs 003 and 004 also need their agents, published with Publish-RfiAgent.ps1 and Publish-InvoiceAgent.ps1.'

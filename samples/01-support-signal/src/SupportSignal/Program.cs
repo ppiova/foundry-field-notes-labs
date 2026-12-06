@@ -25,7 +25,7 @@ var cloud = !string.IsNullOrEmpty(builder.Configuration["WEBSITE_SITE_NAME"]);
 var simulationEnabled = !cloud && builder.Configuration["SUPPORT_SIGNAL_LIVE_ONLY"] != "true";
 var credential = RuntimeSettings.Credential(builder.Configuration["FOUNDRY_CREDENTIAL"]);
 if (!simulationEnabled && !configured) throw new InvalidOperationException("Live-only execution requires a Foundry project endpoint and model deployment.");
-app.MapGet("/api/status", () => new { foundryConfigured = configured, simulationEnabled, defaultMode = configured ? "foundry" : "simulation", hosting = cloud ? "Azure App Service" : "Local development", runtime = ".NET 11 RC1", framework = "MAF Foundry 1.24.0 preview", storage = "Browser session only" });
+app.MapGet("/api/status", () => new { foundryConfigured = configured, simulationEnabled, defaultMode = configured ? "foundry" : "simulation", hosting = cloud ? "Azure App Service" : "Local development", runtime = ".NET 11", framework = "MAF Foundry 1.24.0 preview", storage = "Browser session only" });
 app.MapPost("/api/analyze", async (AnalyzeRequest request, CancellationToken ct) => {
     if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Trim().Length < 15 || request.Text.Length > 6000)
         return Results.BadRequest(new { error = "Enter a request between 15 and 6,000 characters." });

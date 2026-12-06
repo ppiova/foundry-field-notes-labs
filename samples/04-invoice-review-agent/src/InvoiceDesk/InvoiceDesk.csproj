@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Lets infra/Deploy-Labs.ps1 publish a self-contained linux-x64 build with a locked restore. -->
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.0.0" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="5.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Today's invoices, the purchasing records and the hand-written proposals. The records and proposals are the agent
+         project's own files, so the application checks against exactly what the agent reads. -->
+    <Content Remove="Data/**/*.json" />
+    <EmbeddedResource Include="Data/intake.json" LogicalName="intake.json" />
+    <EmbeddedResource Include="Data/invoices/*.txt" LogicalName="invoices/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../InvoiceAgent/Data/purchasing/*" LogicalName="purchasing/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../InvoiceAgent/Data/scripted/proposals.json" LogicalName="simulation/proposals.json" />
+    <EmbeddedResource Include="../InvoiceAgent/Agent/*" LogicalName="agent/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Data/recordings/*" LogicalName="recordings/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

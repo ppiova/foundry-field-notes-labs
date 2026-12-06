@@ -117,10 +117,10 @@ Begin with the engine and run controls, then the highlighted item 13 case. Open 
 
 ## Common questions
 
-- **Is the model generally available?** No. The Azure model catalog listed Microsoft-Decision-1 as preview on 2026-10-14. The lab also runs on .NET 11, which is a release candidate.
+- **Is the model generally available?** No. The Azure model catalog listed Microsoft-Decision-1 as preview on 2026-10-14. The lab also runs on .NET 11, a standard-term support release.
 - **Why not plain rules?** Rules are a good baseline when the wording is predictable. A model is worth it when the wording varies more than rules can follow; measure both on your data.
 - **Can it read PDFs or drawings?** No. Microsoft-Decision-1 takes text only. Extracting text from documents is a separate step this lab does not cover.
-- **What does it cost?** Local replay makes no model calls and incurs no Azure inference charges. Local live runs still incur inference charges. Live decisions are billed by input tokens, and second opinions by input and output tokens; on 2026-10-14 a full demo run with second opinions came to well under one cent at list prices. Hosting is separate: fresh deployments default to quota-limited F1, but hosting both labs exceeded that quota, so the two-lab platform uses paid B1. See [platform cost and cleanup](../../../docs/shared-azure-platform.md).
+- **What does it cost?** Local replay makes no model calls and incurs no Azure inference charges. Local live runs still incur inference charges. Live decisions are billed by input tokens, and second opinions by input and output tokens; on 2026-10-14 a full demo run with second opinions came to well under one cent at list prices. Hosting is separate: fresh deployments default to quota-limited F1, but hosting two labs exceeded that quota, so a platform with more than one lab uses paid B1. See [platform cost and cleanup](../../../docs/shared-azure-platform.md).
 - **Why does the second opinion take longer?** gpt-6-luna is a general model that reasons briefly before answering. On 2026-10-14 its median answer took about 9 seconds, with some close to a minute. The recorded run shows the same answers instantly.
 
 ## Learn more

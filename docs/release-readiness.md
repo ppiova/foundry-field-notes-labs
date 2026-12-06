@@ -4,6 +4,15 @@ This is the maintainer's publication record, not a prerequisite for following a 
 
 **Owner approval: 2026-10-15.** The owner approved publication of the reviewed 106-file candidate (Git tree `944c957a203fcb3b2fba184087025c0efaab7d9d`) at the new destination, with the verification limits below, and authorized recording approval and launch results. The publication process must pass CI before making the new repository public, then enable and verify GitHub's private vulnerability-reporting channel. Repository visibility and the reporting setting must be checked on GitHub; this source document is not a live status check.
 
+## Update with Labs 003 and 004 - 2026-12-06
+
+**Owner approval: 2026-12-06.** The owner approved updating this repository with Labs 001 to 004 as maintained in the source repository, in one pull request, with the field guide portal's catalog updated and no new visual guides. As before, this is a reviewed source snapshot: no Git history, branches, issues, pull requests, logs, or automation artifacts from the source repository are included.
+
+- **Scope.** Labs 003 and 004 with their sources, checks, infrastructure templates, scripts, recordings and documentation; the .NET 11 SDK 11.0.100 update; four README screenshots; the design records for Labs 003 and 004. Files that exist only here (the portal, its checks and Pages workflow, this record, the third-party inventory, the changelog, the roadmap, security and agent instructions) were kept and updated, not replaced.
+- **Exposure review.** Links to the source repository's issues, pull requests and Actions runs were removed or rewritten; references to its branches and commits now identify pre-publication builds. Text was searched for credential patterns, email addresses other than `example.com`, real resource hosts, local user paths and identifiers; the GUIDs found are built-in Azure role definitions and placeholders. The Lab 003 and 004 recordings carry no user, safety identifier, prompt cache key or previous response fields; their email addresses and account endings are synthetic. The four screenshots were inspected: synthetic data, offline runs, no signed-in page, endpoint or identifier. This is a bounded review, not a comprehensive security audit.
+- **Validation.** Passed locally with PowerShell 7 and Node.js 24.15.0: the static portal checks (26), the generated-data and generated-guide checks, the startup checks for all four labs with a fake SDK, the deployment-script checks against a fake Azure CLI, and local Markdown links. The .NET build, offline checks and HTTP checks for all four labs run in GitHub Actions on the pull request; on the maintainer's Windows 11 machine Smart App Control blocks newly built .NET binaries, so the Actions result is the release check for this update.
+- **Known gaps.** The README screenshots were captured before the move to .NET 11 GA and show an RC1 version badge. Independent clean-environment reproduction remains unverified for every lab.
+
 ## Decisions required before a public release
 
 | Gate | Required evidence or decision | Current status |

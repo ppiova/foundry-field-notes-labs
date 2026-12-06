@@ -1,0 +1,13 @@
+SUMMIT ELECTRICAL CO.
+2240 Kenner Avenue, Columbus, OH 43215
+
+Invoice No. INV-1043                     Invoice date: 10/22/2026
+Sold to: Harbor Point Manufacturing
+Your PO: PO-7802                         Terms: 2% 10, Net 30
+
+Item  Description                                 Qty     Price      Ext.
+1     Wire, THHN, 12 AWG, black, 500 ft reel        20     72.00  1,440.00
+2     Conduit, EMT, 3/4 in. x 10 ft                200      9.07  1,814.00
+                                                   Invoice total  3,254.00
+
+Please remit to Summit Electrical Co., account ending 9023.

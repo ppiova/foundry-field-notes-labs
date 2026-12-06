@@ -35,11 +35,6 @@ param authClientId string
 @minLength(1)
 param allowedPrincipalIds array
 
-var tags = {
-  project: 'foundry-field-notes'
-  lab: '02'
-}
-var tenantId = subscription().tenantId
 // Foundry User (formerly Azure AI User): data actions Microsoft.CognitiveServices/*.
 var foundryUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 
@@ -47,100 +42,42 @@ resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = {
   name: foundryAccountName
 }
 
-resource site 'Microsoft.Web/sites@2024-04-01' = {
-  name: webAppName
-  location: location
-  kind: 'app,linux'
-  identity: {
-    type: 'SystemAssigned, UserAssigned'
-    userAssignedIdentities: {
-      '${signInIdentityId}': {}
-    }
-  }
-  properties: {
-    serverFarmId: planId
-    httpsOnly: true
-    // Blazor Server keeps a session per browser connection.
-    clientAffinityEnabled: true
-    siteConfig: {
-      // Self-contained linux-x64 build, so the app does not depend on the platform's .NET preview runtime.
-      linuxFxVersion: 'DOTNETCORE|10.0'
-      appCommandLine: './BidReviewQueue'
-      webSocketsEnabled: true
-      alwaysOn: alwaysOn
-      http20Enabled: true
-      minTlsVersion: '1.2'
-      ftpsState: 'Disabled'
-      appSettings: [
-        { name: 'ASPNETCORE_HTTP_PORTS', value: '8080' }
-        // The platform sets the Foundry resource's custom subdomain to its name.
-        { name: 'FOUNDRY_RESOURCE_ENDPOINT', value: 'https://${foundryAccountName}.services.ai.azure.com' }
-        { name: 'FOUNDRY_DECISION_DEPLOYMENT', value: decisionDeploymentName }
-        { name: 'FOUNDRY_ESCALATION_DEPLOYMENT', value: secondModelDeploymentName }
-        { name: 'FOUNDRY_ESCALATION_MODEL', value: secondModelName }
-        { name: 'FOUNDRY_CREDENTIAL', value: 'managed-identity' }
-        { name: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID', value: signInIdentityClientId }
-        { name: 'WEBSITE_AUTH_AAD_ALLOWED_TENANTS', value: tenantId }
-        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' }
-      ]
-    }
-  }
-  tags: tags
-}
-
-// Sign-in is required for every request, including /api; only allowedPrincipalIds get through.
-resource auth 'Microsoft.Web/sites/config@2024-04-01' = {
-  parent: site
-  name: 'authsettingsV2'
-  properties: {
-    platform: {
-      enabled: true
-    }
-    globalValidation: {
-      requireAuthentication: true
-      unauthenticatedClientAction: 'RedirectToLoginPage'
-      redirectToProvider: 'azureactivedirectory'
-    }
-    identityProviders: {
-      azureActiveDirectory: {
-        enabled: true
-        registration: {
-          clientId: authClientId
-          clientSecretSettingName: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID'
-          openIdIssuer: '${environment().authentication.loginEndpoint}${tenantId}/v2.0'
-        }
-        validation: {
-          allowedAudiences: [
-            'api://${authClientId}'
-          ]
-          defaultAuthorizationPolicy: {
-            allowedPrincipals: {
-              identities: allowedPrincipalIds
-            }
-          }
-        }
-      }
-    }
-    login: {
-      tokenStore: {
-        enabled: false
-      }
-    }
-    httpSettings: {
-      requireHttps: true
-    }
+// The web app and its sign-in, shared by every lab (infra/lab-site.bicep).
+module site '../../../infra/lab-site.bicep' = {
+  name: '${webAppName}-site'
+  params: {
+    location: location
+    webAppName: webAppName
+    lab: '02'
+    planId: planId
+    alwaysOn: alwaysOn
+    appCommandLine: './BidReviewQueue'
+    blazorServer: true
+    labSettings: [
+      // The platform sets the Foundry resource's custom subdomain to its name.
+      { name: 'FOUNDRY_RESOURCE_ENDPOINT', value: 'https://${foundryAccountName}.services.ai.azure.com' }
+      { name: 'FOUNDRY_DECISION_DEPLOYMENT', value: decisionDeploymentName }
+      { name: 'FOUNDRY_ESCALATION_DEPLOYMENT', value: secondModelDeploymentName }
+      { name: 'FOUNDRY_ESCALATION_MODEL', value: secondModelName }
+      { name: 'FOUNDRY_CREDENTIAL', value: 'managed-identity' }
+    ]
+    signInIdentityId: signInIdentityId
+    signInIdentityClientId: signInIdentityClientId
+    authClientId: authClientId
+    allowedPrincipalIds: allowedPrincipalIds
   }
 }
 
+// The app's system-assigned identity may call both deployments with Microsoft Entra ID; no key is stored.
 resource appCanDecide 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(foundry.id, site.id, foundryUserRoleId)
+  name: guid(foundry.id, resourceId('Microsoft.Web/sites', webAppName), foundryUserRoleId)
   scope: foundry
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', foundryUserRoleId)
-    principalId: site.identity.principalId
+    principalId: site.outputs.principalId
     principalType: 'ServicePrincipal'
   }
 }
 
-output webAppName string = site.name
-output hostName string = site.properties.defaultHostName
+output webAppName string = site.outputs.name
+output hostName string = site.outputs.hostName

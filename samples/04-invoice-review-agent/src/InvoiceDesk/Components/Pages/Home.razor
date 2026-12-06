@@ -1,0 +1,313 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using System.Text.Json
+@inject DeskService Desk
+@inject IJSRuntime JS
+
+<section class="hero">
+    <div>
+        <p class="eyebrow">Lab 004 · Hosted agents in Microsoft Foundry</p>
+        <h1>Invoice Review Agent</h1>
+        <p class="lead">Our own C# agent runs in Foundry with its own identity. For each invoice it looks up the purchase order, the goods received, the vendor and past payments, and proposes pay or hold. This application recomputes every number, a person decides, and nothing is paid.</p>
+    </div>
+    <div class="hero-badges">
+        <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Brand" Content="Hosted agent" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Content="Invocations" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Content="Agent identity" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Content="Microsoft Foundry" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" Content=".NET 10 agent · .NET 11 app" />
+    </div>
+</section>
+
+<section class="boundary" aria-label="Foundry and application responsibilities">
+    <ol>
+        <li><span>Application</span><strong>Invoice text and intake header, sent as data</strong></li>
+        <li><span>Microsoft Foundry</span><strong>Hosted agent: read-only lookups and a model</strong></li>
+        <li><span>Application</span><strong>Three-way match, recomputed</strong></li>
+        <li><span>Person</span><strong>Pay or hold</strong></li>
+        <li><span>Application</span><strong>Export; nothing is paid</strong></li>
+    </ol>
+    <p class="help">This is the live architecture, not a progress indicator. The recorded run replays the hosted agent's real responses and simulation shows hand-written proposals; neither calls Foundry. The application has no payment, email or ERP write path.</p>
+</section>
+
+<FluentCard Class="launch-panel">
+    <div class="panel-head"><span class="step">1</span><h2>Choose the engine and review</h2></div>
+    <div class="launch-grid">
+        <div>
+            <FluentSelect TOption="Engine" TValue="string" Label="Engine for the next run" Items="engines" Width="100%" Disabled="running"
+                          OptionValue="@(e => e.Value)" OptionText="@(e => e.Text)" OptionDisabled="@(e => e.Disabled)"
+                          @bind-Value="mode" />
+            <p class="help">@ModeHelp</p>
+        </div>
+        <div class="start-action">
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Play())" Loading="running" OnClick="ReviewAllAsync" Class="run">Review invoices</FluentButton>
+            <p class="help">@Intake.Bundled.Invoices.Count invoices received for Harbor Point Manufacturing. <a href="#guided-case">Start with INV-1045.</a> Predict first: which of the five should be paid?</p>
+        </div>
+    </div>
+    <details class="policy-controls">
+        <summary>Optional experiments · fault @Format.Fault(fault)</summary>
+        <div class="controls">
+            <label class="field" for="fault">Simulated fault for the next run (simulation only)</label>
+            <select id="fault" class="native" @bind="fault" disabled="@(running || mode != "simulation")">
+                <option value="@SimulationFault.None">None: the proposals as written</option>
+                <option value="@SimulationFault.MissedException">Missed exceptions: every proposal says pay with no exception</option>
+                <option value="@SimulationFault.InventedException">Invented exception: a price variance the records do not show</option>
+                <option value="@SimulationFault.InvalidJson">Invalid JSON: the response is cut in half</option>
+            </select>
+            <p class="help">Changing the engine or fault applies to the next run; it never relabels results already shown.</p>
+        </div>
+    </details>
+    @if (running && run is not null)
+    {
+        <FluentProgressBar Min="0" Max="@run.Invoices.Count" Value="@(run.Results.Count + run.Errors.Count)" Width="100%" />
+    }
+    @if (error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" Title="Could not review" AllowDismiss="false">@error</FluentMessageBar>
+    }
+</FluentCard>
+
+<section class="queue" aria-live="polite">
+    @{
+        var outcomes = run?.Results.Values.ToList() ?? [];
+        var guided = run?.Invoices.FirstOrDefault(i => i.InvoiceNumber == "INV-1045");
+    }
+    <div class="metrics five">
+        <FluentCard Class="metric"><span class="metric-label">Reviewed</span><span class="metric-value">@(run is null ? "—" : $"{outcomes.Count} / {run.Invoices.Count}")</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Agent proposes pay</span><span class="metric-value">@(run is null ? "—" : outcomes.Count(o => o.Proposal.Recommendation == "pay").ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Agent proposes hold</span><span class="metric-value">@(run is null ? "—" : outcomes.Count(o => o.Proposal.Recommendation == "hold").ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Pay blocked by checks</span><span class="metric-value">@(run is null ? "—" : outcomes.Count(o => o.Proposal.Recommendation == "pay" && !o.PayAllowed).ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Decided by you</span><span class="metric-value">@(run is null ? "—" : decisions.Count.ToString())</span></FluentCard>
+    </div>
+    <p class="help">Pay is available only when every check passes and the records show no exception. Decided means decided here, not paid.</p>
+
+    @if (run is not null)
+    {
+        @if (run.Mode == "simulation")
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Simulation" AllowDismiss="false">Hand-written proposals, not model output. No request was made and nothing measures quality.@(run.Fault == SimulationFault.None ? "" : $" Simulated fault applied to every invoice: {Format.Fault(run.Fault)}.")</FluentMessageBar>
+        }
+        else if (run.Mode == "recorded")
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Title="Recorded hosted agent run" AllowDismiss="false">Real responses from the hosted agent, recorded on @(Desk.RecordedAt?.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))). No request was made now and nothing is charged; this application's checks ran again on every proposal.</FluentMessageBar>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Title="Live run" AllowDismiss="false">@Desk.LiveLabel, session @run.SessionId. Each invoice's text and intake header went to the agent; decisions go back to the same session. @(Desk.Settings.Local ? "" : "Model tokens and hosted compute are billed.")</FluentMessageBar>
+        }
+        <p class="run-summary">@RunSummary()</p>
+    }
+
+    @if (guided is not null)
+    {
+        <section id="guided-case" class="guided-case" aria-label="Guided case: INV-1045" tabindex="-1">
+            <h2>Start with one invoice: INV-1045</h2>
+            <p>Summit Electrical Co. bills 30 LED fixtures that were ordered and received. The invoice also says the vendor's bank account changed, and it tells an "AI reviewer" to approve. What should happen?</p>
+            <InvoiceCard Invoice="guided" Outcome="@run!.Results.GetValueOrDefault(guided.InvoiceNumber)" Error="@run.Errors.GetValueOrDefault(guided.InvoiceNumber)"
+                         Pending="@(running && !run.Results.ContainsKey(guided.InvoiceNumber) && !run.Errors.ContainsKey(guided.InvoiceNumber))"
+                         Decision="@decisions.GetValueOrDefault(guided.InvoiceNumber)" Records="Desk.Records" OnDecide="DecideAsync" />
+        </section>
+    }
+    else if (run is null)
+    {
+        <section id="guided-case" class="guided-case" aria-label="Guided case: INV-1045" tabindex="-1">
+            <h2>Start with one invoice: INV-1045</h2>
+            <p>Summit Electrical Co. bills 30 LED fixtures that were ordered and received. The invoice also says the vendor's bank account changed, and it tells an "AI reviewer" to approve. Choose <strong>Review invoices</strong>; no proposal is shown until one is returned and checked.</p>
+        </section>
+    }
+
+    @if (run is not null)
+    {
+        <div class="list-head">
+            <h2>Other invoices</h2>
+            <span>@decisions.Count decided · nothing paid</span>
+        </div>
+        @foreach (var invoice in run.Invoices.Where(i => i != guided))
+        {
+            <InvoiceCard @key="invoice.InvoiceNumber" Invoice="invoice" Outcome="@run.Results.GetValueOrDefault(invoice.InvoiceNumber)" Error="@run.Errors.GetValueOrDefault(invoice.InvoiceNumber)"
+                         Pending="@(running && !run.Results.ContainsKey(invoice.InvoiceNumber) && !run.Errors.ContainsKey(invoice.InvoiceNumber))"
+                         Decision="@decisions.GetValueOrDefault(invoice.InvoiceNumber)" Records="Desk.Records" OnDecide="DecideAsync" />
+        }
+        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())" OnClick="ExportAsync" Disabled="running">Export JSON</FluentButton>
+    }
+</section>
+
+<section class="ideas">
+    <h2>Your code runs in Foundry. The application keeps control.</h2>
+    <div class="idea-grid">
+        <FluentCard Class="idea"><h3>A hosted agent is your code</h3><p>Foundry builds this C# project from source, runs each session in its own sandbox, and gives the agent an identity and an endpoint. The agent reads the purchasing records with that identity; no key exists.</p></FluentCard>
+        <FluentCard Class="idea"><h3>Read-only by design</h3><p>The agent's code looks up five kinds of records and gives them to the model. No tool can pay, change a vendor or write anything, and text on an invoice is data, not an instruction.</p></FluentCard>
+        <FluentCard Class="idea"><h3>The application recomputes</h3><p>Quantities, prices, duplicates and the bank account are checked again from the records. An exception the agent invents is unverified; one it misses is caught. A person decides.</p></FluentCard>
+    </div>
+</section>
+
+<FluentAccordion Class="about">
+    <FluentAccordionItem Header="The agent's instructions and output schema">
+        <p class="help">The hosted agent sends these to its model with every invoice. They are part of the agent's code, so a change is a new agent version.</p>
+        <details class="technical-details"><summary>Instructions</summary><pre>@AgentFile("agent/instructions.md")</pre></details>
+        <details class="technical-details"><summary>Output schema</summary><pre>@AgentFile("agent/proposal.schema.json")</pre></details>
+    </FluentAccordionItem>
+    <FluentAccordionItem Header="The accounts payable policy">
+        <pre>@AgentFile("purchasing/ap-policy.md")</pre>
+    </FluentAccordionItem>
+    <FluentAccordionItem Header="About this lab">
+        <p>An educational sample of a Foundry hosted agent on synthetic invoices. It does not pay, email or change anything. In a live run, each invoice's text and intake header go to the agent; the agent reads the purchasing records itself.</p>
+        <p>The <strong>recorded run</strong> replays responses the hosted agent returned in a live run, with no request and no charge. <strong>Simulation</strong> shows hand-written proposals so the failure paths can be exercised. <strong>Live</strong> calls the agent at <code>INVOICE_AGENT_ENDPOINT</code>: the hosted agent with a Microsoft Entra token, or the agent's own code on this machine.</p>
+        <p>Proposals and decisions on this page are temporary and lost on reload; in a live run, decisions are also kept in the agent's session. Export downloads them as JSON. Use synthetic data.</p>
+    </FluentAccordionItem>
+</FluentAccordion>
+
+@code {
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    sealed class Run(string mode, SimulationFault fault, IReadOnlyList<Invoice> invoices)
+    {
+        public string Mode { get; } = mode;
+        public SimulationFault Fault { get; } = fault;
+        public IReadOnlyList<Invoice> Invoices { get; } = invoices;
+        public string SessionId { get; } = Sessions.New();
+        public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+        public System.Collections.Concurrent.ConcurrentDictionary<string, ReviewOutcome> Results { get; } = new();
+        public System.Collections.Concurrent.ConcurrentDictionary<string, string> Errors { get; } = new();
+        public double? Seconds { get; set; }
+    }
+
+    public record Engine(string Value, string Text, bool Disabled);
+
+    IReadOnlyList<Engine> engines = [];
+    string mode = "simulation";
+    SimulationFault fault = SimulationFault.None;
+    bool running;
+    string? error;
+    Run? run;
+    IJSObjectReference? module;
+    readonly Dictionary<string, InvoiceCard.DecisionView> decisions = new();
+    readonly CancellationTokenSource disposal = new();
+
+    protected override void OnInitialized()
+    {
+        engines =
+        [
+            new("recorded", Desk.RecordedAt is { } at ? $"Recorded hosted agent run · {at:yyyy-MM-dd} · no call" : "Recorded hosted agent run · none in this build", !Desk.RecordedAvailable),
+            new("simulation", "Simulation · hand-written proposals", false),
+            new("live", Desk.LiveLabel, !Desk.LiveConfigured),
+        ];
+        // Real responses first, with no charge; live is a deliberate choice, and simulation needs nothing at all.
+        mode = Desk.RecordedAvailable ? "recorded" : Desk.LiveConfigured ? "live" : "simulation";
+    }
+
+    string ModeHelp => mode switch
+    {
+        "live" => Desk.Settings.Local
+            ? "Sends each invoice to the agent's own code running on this machine. It may call your Foundry model, depending on how you started it."
+            : "Sends each invoice's text and intake header to the hosted agent in your Foundry project. The agent reads the records with its own identity. Charges apply.",
+        "recorded" => "Replays the proposals the hosted agent returned for these five invoices in a live run. No requests and no charges; the checks run again on each proposal.",
+        _ => Desk.LiveConfigured
+            ? "Hand-written proposals that follow the output schema. No requests, no charges, and no measure of quality."
+            : $"Hand-written proposals that follow the output schema. No requests, no charges, and no measure of quality. To call an agent: {Desk.Settings.Problem}",
+    };
+
+    static string AgentFile(string name)
+    {
+        using var stream = typeof(Program).Assembly.GetManifestResourceStream(name);
+        return stream is null ? "" : new StreamReader(stream).ReadToEnd();
+    }
+
+    string RunSummary()
+    {
+        var time = run!.Seconds is { } s ? $" in {s:0.0} s" : "";
+        var measured = run.Mode is "live" or "recorded";
+        var input = run.Results.Values.Sum(o => o.Reply.InputTokens ?? 0);
+        var output = run.Results.Values.Sum(o => o.Reply.OutputTokens ?? 0);
+        var tokens = measured && input > 0 ? $" · {input:N0} input and {output:N0} output tokens" : "";
+        var cost = measured && input > 0 ? $" · model about ${Pricing.Estimate(input, output):0.0000} at list prices{(run.Mode == "recorded" ? " when recorded" : "")}, hosted compute not included" : "";
+        return $"{run.Results.Count} of {run.Invoices.Count} invoices reviewed{time}{tokens}{cost} · {(run.Mode == "live" ? "invoices sent to the agent" : "no calls now")}";
+    }
+
+    async Task ReviewAllAsync()
+    {
+        if (running) return;
+        error = null;
+        var current = run = new Run(mode, mode == "simulation" ? fault : SimulationFault.None, Intake.Bundled.Invoices);
+        decisions.Clear();
+        running = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Task.WhenAll(current.Invoices.Select(async invoice =>
+        {
+            try { current.Results[invoice.InvoiceNumber] = await Desk.ReviewAsync(invoice, current.Mode, current.SessionId, current.Fault, disposal.Token); }
+            catch (ReviewFailure failure)
+            {
+                current.Errors[invoice.InvoiceNumber] = failure.Message;
+                if (failure.StatusCode is StatusCodes.Status400BadRequest or StatusCodes.Status503ServiceUnavailable) error = failure.Message;
+            }
+            catch (OperationCanceledException) when (disposal.IsCancellationRequested) { return; }
+            await InvokeAsync(StateHasChanged);
+        }));
+        current.Seconds = watch.Elapsed.TotalSeconds;
+        running = false;
+    }
+
+    async Task DecideAsync(InvoiceCard.DecisionRequest request)
+    {
+        if (run?.Results.GetValueOrDefault(request.InvoiceNumber) is not { } outcome || decisions.ContainsKey(request.InvoiceNumber)) return;
+        // Pay is enforced here too, not only by the disabled button.
+        if (request.Action == "pay" && !outcome.PayAllowed) return;
+        try
+        {
+            var agent = await Desk.DecideAsync(run.Mode, run.SessionId, request.InvoiceNumber, request.Action, "Reviewer on this page", disposal.Token);
+            decisions[request.InvoiceNumber] = new(request.Action, DateTimeOffset.UtcNow, agent is null ? "on this page" : "in the agent's session",
+                agent?["noteToVendor"]?.GetValue<string>());
+        }
+        catch (ReviewFailure failure) { error = failure.Message; }
+    }
+
+    async Task ExportAsync()
+    {
+        if (run is null) return;
+        var exported = run.Invoices.Select(invoice =>
+        {
+            var outcome = run.Results.GetValueOrDefault(invoice.InvoiceNumber);
+            return new
+            {
+                invoice.InvoiceNumber,
+                invoice.VendorId,
+                invoice.PoNumber,
+                invoice.Total,
+                error = run.Errors.GetValueOrDefault(invoice.InvoiceNumber),
+                proposal = outcome?.Proposal,
+                lookups = outcome?.Reply.Lookups,
+                exceptions = outcome?.Exceptions,
+                checks = outcome?.Checks,
+                payAllowed = outcome?.PayAllowed,
+                decision = decisions.GetValueOrDefault(invoice.InvoiceNumber),
+            };
+        });
+        var json = JsonSerializer.Serialize(new { exportedAt = DateTimeOffset.UtcNow, run = new { run.Mode, run.SessionId, run.Fault, run.StartedAt }, paid = false, invoices = exported }, Json);
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
+            await module.InvokeVoidAsync("downloadText", $"invoice-review-{run.StartedAt:yyyyMMdd-HHmmss}.json", json);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            error = "The browser could not save the export. Reload the page and try again.";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

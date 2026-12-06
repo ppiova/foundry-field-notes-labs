@@ -1,0 +1,7 @@
+[
+  { "receipt": "GR-5510", "poNumber": "PO-7766", "date": "2026-09-30", "lines": [ { "poLine": 1, "quantity": 12 }, { "poLine": 2, "quantity": 12 } ] },
+  { "receipt": "GR-5544", "poNumber": "PO-7781", "date": "2026-10-14", "lines": [ { "poLine": 1, "quantity": 40 }, { "poLine": 2, "quantity": 24 } ] },
+  { "receipt": "GR-5551", "poNumber": "PO-7790", "date": "2026-10-16", "lines": [ { "poLine": 1, "quantity": 100 } ] },
+  { "receipt": "GR-5560", "poNumber": "PO-7802", "date": "2026-10-19", "lines": [ { "poLine": 1, "quantity": 20 }, { "poLine": 2, "quantity": 200 } ] },
+  { "receipt": "GR-5572", "poNumber": "PO-7815", "date": "2026-10-22", "lines": [ { "poLine": 1, "quantity": 30 } ] }
+]

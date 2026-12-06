@@ -27,8 +27,8 @@ param(
     [string]$ResourceGroup = 'rg-foundry-field-notes-labs',
     # Used only when the resource group does not exist yet; an existing group keeps its region.
     [string]$Location = 'eastus2',
-    # Lab numbers. 1 and 2 work too, because PowerShell reads an unquoted list such as 01,02 as numbers.
-    [ValidatePattern('^0?[12]$')] [string[]]$Labs = @('01', '02'),
+    # Lab numbers. 1, 2, 3 and 4 work too, because PowerShell reads an unquoted list such as 01,02 as numbers.
+    [ValidatePattern('^0?[1234]$')] [string[]]$Labs = @('01', '02', '03', '04'),
     [ValidateRange(1, 1000)] [int]$DecisionCapacity = 50,
     [ValidateSet('DataZoneStandard', 'GlobalStandard')] [string]$DecisionSku = 'DataZoneStandard',
     # Chat model (gpt-6-luna) capacity in thousands of tokens per minute.
@@ -63,6 +63,8 @@ $placeholderClientId = '00000000-0000-0000-0000-000000000000'
 $catalog = [ordered]@{
     '01' = @{ Title = 'Lab 001 Support Signal'; Project = 'samples/01-support-signal/src/SupportSignal' }
     '02' = @{ Title = 'Lab 002 Bid Review Queue'; Project = 'samples/02-bid-review-queue/src/BidReviewQueue' }
+    '03' = @{ Title = 'Lab 003 Bid Clarification Desk'; Project = 'samples/03-bid-clarification-desk/src/BidClarificationDesk' }
+    '04' = @{ Title = 'Lab 004 Invoice Review Agent'; Project = 'samples/04-invoice-review-agent/src/InvoiceDesk' }
 }
 $Labs = @($Labs | ForEach-Object { '{0:D2}' -f [int]$_ } | Select-Object -Unique | Sort-Object)
 
@@ -116,6 +118,10 @@ try {
         Write-Host $(if ($tiers.Count -gt 0) { "Preserving hosting tier: $AppServiceSku." } else { "Hosting tier: $AppServiceSku (new plan)." })
     }
     else { Write-Host "Hosting tier: $AppServiceSku (chosen)." }
+    # Two labs exceeded F1's daily CPU quota on 2026-10-14, and all four labs are the default selection.
+    if ($AppServiceSku -eq 'F1' -and $Labs.Count -gt 1) {
+        Write-Warning "Hosting $($Labs.Count) labs on F1 is likely to exceed its daily CPU quota; two labs did on 2026-10-14. Pass -AppServiceSku B1 to host them reliably."
+    }
 
     # Azure refuses to move a plan to F1 while an app on it keeps Always On, and the template changes the plan before
     # the apps, so stop before changing anything.
@@ -135,7 +141,7 @@ try {
     else { [pscustomobject]@{ Name = $decisionDeployment; Sku = $DecisionSku; Capacity = $DecisionCapacity; Kept = $false } }
     $chatModel = Resolve-ModelDeployment -Existing $modelDeployments -Name $chatDeployment -Sku $ChatSku -Capacity $ChatCapacity `
         -SkuChosen:($PSBoundParameters.ContainsKey('ChatSku')) -CapacityChosen:($PSBoundParameters.ContainsKey('ChatCapacity'))
-    # The template deploys Microsoft-Decision-1 only with Lab 002, so Lab 001 alone needs no quota for it.
+    # The template deploys Microsoft-Decision-1 only with Lab 002, so the other labs alone need no quota for it.
     foreach ($model in @(if ('02' -in $Labs) { $decisionModel }) + @($chatModel)) {
         $origin = if ($model.Kept) { 'existing deployment' } else { 'new deployment' }
         Write-Host "Model deployment $($model.Name): $($model.Sku), capacity $($model.Capacity) ($origin)."
@@ -246,8 +252,18 @@ try {
         $(if ('02' -in $Labs) { " -DecisionCapacity $($decisionModel.Capacity)" }) + " -ChatCapacity $($chatModel.Capacity)"
     Write-Host 'Each app can take a minute or two to start. Then check the labs you deployed, from the repository root:'
     Write-Host "  $checkCommand"
+    if ($outputs.lab03ProjectEndpoint.value) {
+        # The template creates Lab 003's project and the app's role; the agent version the app pins is published separately.
+        Write-Host "Lab 003's live engine calls an agent that this template does not create. Publish it once, from the repository root:"
+        Write-Host "  ./samples/03-bid-clarification-desk/scripts/Publish-RfiAgent.ps1 -Subscription '$Subscription' -ProjectEndpoint '$($outputs.lab03ProjectEndpoint.value)'"
+    }
+    if ($outputs.lab04ProjectEndpoint.value) {
+        # The template creates Lab 004's project, storage and roles; the hosted agent is deployed from source separately.
+        Write-Host "Lab 004's live engine calls a hosted agent that this template does not create. Deploy it, from the repository root:"
+        Write-Host "  ./samples/04-invoice-review-agent/scripts/Publish-InvoiceAgent.ps1 -Subscription '$Subscription' -ProjectEndpoint '$($outputs.lab04ProjectEndpoint.value)' -RecordsContainerUrl '$($outputs.lab04RecordsContainerUrl.value)'"
+    }
     Write-Host 'Sign in with the account that ran this script.'
-    Write-Host 'Confirm live inference with one synthetic request per app; a successful deployment is not evidence of it.'
+    Write-Host 'Run one synthetic request per app; a successful deployment is not evidence that an app works.'
 }
 finally {
     if ([IO.Path]::GetDirectoryName($work) -ne $tempRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)) {

@@ -37,7 +37,7 @@ Open http://localhost:5187. Choose **Local simulation**. The explicit `-Offline`
 
 **Read the walkthrough:** follow the input, result table, screenshot, and export excerpt below. These document simulation behavior, not measured AI quality. Variable IDs, timestamps, and latency are deliberately omitted from the excerpts.
 
-Pinned baseline: .NET SDK `11.0.100-rc.1.26425.128` (RC1) and `Microsoft.Agents.AI.Foundry` `1.24.0-preview.261006.1` (preview). This guide does not upgrade those dependencies or claim they will remain the latest.
+Pinned baseline: .NET SDK `11.0.100` (.NET 11) and `Microsoft.Agents.AI.Foundry` `1.24.0-preview.261006.1` (preview). This guide does not upgrade those dependencies or claim they will remain the latest.
 
 ### 1. Predict before running
 

@@ -29,7 +29,7 @@ Start with the read-only check that the script prints, for example `./scripts/Te
 4. Edit, approve, and export. Confirm original output and human edits remain separate. Approval still sends nothing and remains browser-local.
 5. Record the result and date in verification. A successful deployment, a redirect, or a configured endpoint is not evidence of successful model inference. Test a disallowed account separately when available.
 
-Hosting both labs exceeded F1's quota on 2026-10-14; pass `-AppServiceSku B1` for that case and see [cost](../../../docs/shared-azure-platform.md#cost). Inference is billed per token on the shared chat deployment. Do not report model-token cost as the total platform cost.
+Hosting two labs exceeded F1's quota on 2026-10-14; pass `-AppServiceSku B1` for that case and see [cost](../../../docs/shared-azure-platform.md#cost). Inference is billed per token on the shared chat deployment. Do not report model-token cost as the total platform cost.
 
 ## Retire only Lab 001
 

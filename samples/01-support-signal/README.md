@@ -37,13 +37,15 @@ The Markdown guide is the source of truth. After editing it, run `./scripts/Buil
 
 Explore the application workflow without Azure first. The deterministic result below is not evidence of a model run; switch explicitly to the live path when you want to exercise Foundry.
 
-Prerequisites: PowerShell 7 and the SDK pinned in `global.json` (.NET 11 RC1) from the [official .NET download page](https://dotnet.microsoft.com/en-us/download/dotnet/11.0?wt.mc_id=AI-MVP-5004753). Run `./scripts/Test-Prerequisites.ps1` to check SDK resolution before starting. The helper recognizes the SDK on PATH or an optional repository-local copy under `.dotnet`, ignored by Git.
+Prerequisites: PowerShell 7 and the SDK pinned in `global.json` (.NET 11, SDK 11.0.100) from the [official .NET download page](https://dotnet.microsoft.com/en-us/download/dotnet/11.0?wt.mc_id=AI-MVP-5004753). Run `./scripts/Test-Prerequisites.ps1` to check SDK resolution before starting. The helper recognizes the SDK on PATH or an optional repository-local copy under `.dotnet`, ignored by Git.
 
 ```powershell
 ./Start-Demo.ps1 -Lab 1 -Offline
 ```
 
 Open http://localhost:5187. Select **Service outage**, click **Analyze request**, and expect **Reliability / Priority high** in simulation mode. Edit the reply, approve it, and export JSON. Editing either output clears approval. Editing the input or mode clears the proposal. Reloading clears all browser state. Stop with Ctrl+C.
+
+![Lab 001 Support Signal after analyzing the Service outage request in local simulation: a Reliability, priority high proposal that quotes the request as evidence, with an editable next step and reply awaiting approval.](../../docs/images/lab-001-support-signal.png)
 
 Simulation is a deterministic keyword-based teaching fixture, not AI inference, MAF execution, or a quality benchmark. It is intentionally limited and can misclassify negation or mixed-language requests.
 
@@ -78,7 +80,7 @@ Verified against official docs and package/release metadata on 2026-10-13:
 
 | Component | Pinned version | Status in this sample |
 | --- | --- | --- |
-| .NET SDK | 11.0.100-rc.1.26425.128 | Release candidate / prerelease |
+| .NET SDK | 11.0.100 | Released 2026-11-10; .NET 11 is a standard-term support (STS) release, supported until 2028-11-14 |
 | Microsoft.Agents.AI.Foundry | 1.24.0-preview.261006.1 | Preview connector |
 | Azure.Identity | 1.21.0 | Stable package |
 | UI | HTML, CSS, browser JavaScript | Served by ASP.NET Core; no Node build |

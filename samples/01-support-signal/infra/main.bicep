@@ -28,72 +28,40 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
 // The platform sets the Foundry resource's custom subdomain to its name.
 var projectEndpoint = 'https://${foundryAccountName}.services.ai.azure.com/api/projects/${projectName}'
 
-resource site 'Microsoft.Web/sites@2024-04-01' = {
-  name: webAppName
-  location: location
-  kind: 'app,linux'
-  identity: {
-    type: 'SystemAssigned, UserAssigned'
-    userAssignedIdentities: { '${signInIdentityId}': {} }
+// The web app and its sign-in, shared by every lab (infra/lab-site.bicep).
+module site '../../../infra/lab-site.bicep' = {
+  name: '${webAppName}-site'
+  params: {
+    location: location
+    webAppName: webAppName
+    lab: '01'
+    planId: planId
+    alwaysOn: alwaysOn
+    appCommandLine: './SupportSignal'
+    blazorServer: false
+    labSettings: [
+      { name: 'FOUNDRY_PROJECT_ENDPOINT', value: projectEndpoint }
+      { name: 'FOUNDRY_MODEL', value: modelDeploymentName }
+      { name: 'FOUNDRY_CREDENTIAL', value: 'managed-identity' }
+      { name: 'SUPPORT_SIGNAL_LIVE_ONLY', value: 'true' }
+    ]
+    signInIdentityId: signInIdentityId
+    signInIdentityClientId: signInIdentityClientId
+    authClientId: authClientId
+    allowedPrincipalIds: allowedPrincipalIds
   }
-  properties: {
-    serverFarmId: planId
-    httpsOnly: true
-    siteConfig: {
-      linuxFxVersion: 'DOTNETCORE|10.0'
-      appCommandLine: './SupportSignal'
-      alwaysOn: alwaysOn
-      minTlsVersion: '1.2'
-      ftpsState: 'Disabled'
-      appSettings: [
-        { name: 'ASPNETCORE_HTTP_PORTS', value: '8080' }
-        { name: 'FOUNDRY_PROJECT_ENDPOINT', value: projectEndpoint }
-        { name: 'FOUNDRY_MODEL', value: modelDeploymentName }
-        { name: 'FOUNDRY_CREDENTIAL', value: 'managed-identity' }
-        { name: 'SUPPORT_SIGNAL_LIVE_ONLY', value: 'true' }
-        { name: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID', value: signInIdentityClientId }
-        { name: 'WEBSITE_AUTH_AAD_ALLOWED_TENANTS', value: subscription().tenantId }
-        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'false' }
-      ]
-    }
-  }
-  tags: tags
   dependsOn: [project]
-}
-resource auth 'Microsoft.Web/sites/config@2024-04-01' = {
-  parent: site
-  name: 'authsettingsV2'
-  properties: {
-    platform: { enabled: true }
-    globalValidation: { requireAuthentication: true, unauthenticatedClientAction: 'RedirectToLoginPage', redirectToProvider: 'azureactivedirectory' }
-    identityProviders: {
-      azureActiveDirectory: {
-        enabled: true
-        registration: {
-          clientId: authClientId
-          clientSecretSettingName: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID'
-          openIdIssuer: '${environment().authentication.loginEndpoint}${subscription().tenantId}/v2.0'
-        }
-        validation: {
-          allowedAudiences: ['api://${authClientId}']
-          defaultAuthorizationPolicy: { allowedPrincipals: { identities: allowedPrincipalIds } }
-        }
-      }
-    }
-    login: { tokenStore: { enabled: false } }
-    httpSettings: { requireHttps: true }
-  }
 }
 var role = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 resource inferenceRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(foundry.id, site.id, role)
+  name: guid(foundry.id, resourceId('Microsoft.Web/sites', webAppName), role)
   scope: foundry
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role)
-    principalId: site.identity.principalId
+    principalId: site.outputs.principalId
     principalType: 'ServicePrincipal'
   }
 }
-output webAppName string = site.name
-output hostName string = site.properties.defaultHostName
+output webAppName string = site.outputs.name
+output hostName string = site.outputs.hostName
 output projectEndpoint string = projectEndpoint

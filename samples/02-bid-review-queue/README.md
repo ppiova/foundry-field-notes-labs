@@ -35,13 +35,15 @@ For a .NET audience, open the [visual presentation guide](../../docs/site/labs/0
 
 ## First success: the recorded run, no Azure
 
-Prerequisites: PowerShell 7 and the SDK pinned in [global.json](../../global.json) (.NET 11 RC1) from the [official download page](https://dotnet.microsoft.com/en-us/download/dotnet/11.0?wt.mc_id=AI-MVP-5004753). Startup reports a missing or incompatible SDK before launching.
+Prerequisites: PowerShell 7 and the SDK pinned in [global.json](../../global.json) (.NET 11, SDK 11.0.100) from the [official download page](https://dotnet.microsoft.com/en-us/download/dotnet/11.0?wt.mc_id=AI-MVP-5004753). Startup reports a missing or incompatible SDK before launching.
 
 ```powershell
 ./Start-Demo.ps1 -Lab 2 -Offline
 ```
 
 Open http://localhost:5190. `-Offline` disables live settings for this process and selects the bundled recordings, regardless of terminal configuration. **Recorded Microsoft-Decision-1 run** is selected, and the top panel confirms that recorded second opinions are on. Choose **Decide every pay item**, then follow **inspect item 13**. Expected primary counts: **35 / 35** decided, **24 accepted by rule**, **8 accepted by agreement**, and **3 awaiting review**. Acceptance is this demo's policy, not proof of correctness.
+
+![Lab 002 Bid Review Queue after deciding every pay item with the recorded run: 35 of 35 decided, 24 accepted by rule, 8 accepted by agreement and 3 awaiting review, with item 13, where Microsoft-Decision-1 chose force main at 0.71 and gpt-6-luna chose sanitary gravity, left for a person.](../../docs/images/lab-002-bid-review-queue.png)
 
 Open **Inspect this decision** in the highlighted case for the input, original probabilities, checks, and review route; expand **HTTP request and response** for the JSON exchanged with Foundry. The **Foundry model walkthrough** is served at `/model-guide.html`. Item 13 appears once; queue totals include it. Expand **Operational details** to see **$116,500** in review. The recorded-run notice distinguishes these saved answers from new inference.
 
@@ -142,7 +144,7 @@ az login
 ./infra/Deploy-Labs.ps1 -Subscription "YOUR-SUBSCRIPTION" -Labs 02
 ```
 
-The subscription is a required argument on purpose; the script never assumes your Azure CLI default. `-DecisionCapacity` sets the Microsoft-Decision-1 requests-per-minute limit, `-ChatCapacity` sets gpt-6-luna's limit in thousands of tokens per minute, and `-AppServiceSku B1` switches to a paid plan. New resources start on F1 and capacity 50; a redeployment keeps the existing plan's tier and each existing model deployment's type and capacity unless you pass these parameters, and prints what it keeps. Capacity uses your subscription's model quota; see [quota](../../docs/shared-azure-platform.md#preview-and-deploy). `-WhatIfOnly` runs the same reads and shows Azure what-if without changing anything, also before the resource group exists. Omit `-Labs` to host both labs. The script prints each app's URL and the read-only check command for the labs it deployed.
+The subscription is a required argument on purpose; the script never assumes your Azure CLI default. `-DecisionCapacity` sets the Microsoft-Decision-1 requests-per-minute limit, `-ChatCapacity` sets gpt-6-luna's limit in thousands of tokens per minute, and `-AppServiceSku B1` switches to a paid plan. New resources start on F1 and capacity 50; a redeployment keeps the existing plan's tier and each existing model deployment's type and capacity unless you pass these parameters, and prints what it keeps. Capacity uses your subscription's model quota; see [quota](../../docs/shared-azure-platform.md#preview-and-deploy). `-WhatIfOnly` runs the same reads and shows Azure what-if without changing anything, also before the resource group exists. Omit `-Labs` to host all three labs. The script prints each app's URL and the read-only check command for the labs it deployed.
 
 What the script creates for Lab 002 ([infra/main.bicep](infra/main.bicep) and the platform templates):
 
@@ -164,7 +166,7 @@ How access is limited, following the Microsoft Learn article on App Service auth
 - No client secret exists. App Service presents a federated credential from a user-assigned managed identity that is used for nothing else.
 - The app calls both models with its system-assigned managed identity (`FOUNDRY_CREDENTIAL=managed-identity`).
 
-The script publishes a self-contained linux-x64 build on the .NET 10 Linux image, so the app does not depend on the platform's .NET 11 runtime, which App Service lists as a preview. F1 has daily compute quotas and no Always On, so the app sleeps when idle and the first request takes a few seconds; open it before a demo. For a demo day you can redeploy with `-AppServiceSku B1` and back to F1 afterward; before moving back, turn off Always On on each app, or the script stops and says which apps still have it. The plan is shared, so a tier change applies to every lab on it; hosting both labs needs B1 (see [platform cost](../../docs/shared-azure-platform.md#cost)). See [App Service limits](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits?wt.mc_id=AI-MVP-5004753#azure-app-service-limits).
+The script publishes a self-contained linux-x64 build on the .NET 10 Linux image, so the app does not depend on the platform's .NET 11 runtime, which App Service lists as a preview. F1 has daily compute quotas and no Always On, so the app sleeps when idle and the first request takes a few seconds; open it before a demo. For a demo day you can redeploy with `-AppServiceSku B1` and back to F1 afterward; before moving back, turn off Always On on each app, or the script stops and says which apps still have it. The plan is shared, so a tier change applies to every lab on it; hosting more than one lab needs B1 (see [platform cost](../../docs/shared-azure-platform.md#cost)). See [App Service limits](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits?wt.mc_id=AI-MVP-5004753#azure-app-service-limits).
 
 ### Live status
 
@@ -180,7 +182,7 @@ Verified against official documentation and package metadata on 2026-10-13:
 
 | Component | Version | Status in this sample |
 | --- | --- | --- |
-| .NET SDK | 11.0.100-rc.1.26425.128 | Release candidate |
+| .NET SDK | 11.0.100 | Released 2026-11-10; .NET 11 is a standard-term support (STS) release, supported until 2028-11-14 |
 | Azure.Identity | 1.21.0 | Stable package |
 | Microsoft.FluentUI.AspNetCore.Components (+ Icons) | 5.0.0 | Stable release (2026-09-25) that lists a net11.0 target. Open source under MIT and maintained in Microsoft's repository, but not an official part of ASP.NET Core; support is best effort through GitHub. |
 | Microsoft-Decision-1 | Model version 1, Decision API | **Preview.** The Azure model catalog API (`az cognitiveservices model list`, East US 2) reported `lifecycleStatus: Preview` on 2026-10-14, although the Learn model table (updated 2026-10-08) shows no preview marker. |

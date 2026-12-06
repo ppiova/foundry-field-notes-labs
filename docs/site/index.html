@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hands-on .NET field guides for reviewable AI applications with Microsoft Foundry. Explore two labs without Azure and see what is planned next.">
+  <meta name="description" content="Hands-on .NET field guides for reviewable AI applications with Microsoft Foundry. Explore the labs without Azure and see what is planned next.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Build it. Understand it. | Foundry Field Notes</title>
   <link rel="stylesheet" href="./styles.css">
@@ -37,8 +37,8 @@
       </section>
 
       <section id="labs" aria-labelledby="labs-title">
-        <div class="section-heading"><span class="section-number">02</span><div><p class="eyebrow">AVAILABLE NOW</p><h2 id="labs-title">Two labs. Two different contracts.</h2></div></div>
-        <p class="catalog-intro">Start with Lab 001 for validated proposals, then Lab 002 for probability-based decisions. Either guide can be followed independently.</p>
+        <div class="section-heading"><span class="section-number">02</span><div><p class="eyebrow">AVAILABLE NOW</p><h2 id="labs-title">Four labs. Four different contracts.</h2></div></div>
+        <p class="catalog-intro">Start with Lab 001 for validated proposals, then Lab 002 for probability-based decisions. Labs 003 and 004 add the two agent types Foundry runs for you. Each lab can be followed independently. Labs 001 and 002 have visual guides here; Labs 003 and 004 are documented in the repository.</p>
         <div class="catalog-grid">
           <article class="lab-card" data-lab="001" data-status="available">
             <div class="card-top"><span class="lab-number">001</span><span class="availability">AVAILABLE GUIDE</span></div>
@@ -56,8 +56,24 @@
             <ul><li>Microsoft-Decision-1 and application-owned options</li><li>Threshold rules and a selective second opinion</li><li>Agreement is a policy, not proof of correctness</li></ul>
             <a class="button primary" href="./labs/002/index.html">Explore Lab 002 <span aria-hidden="true">&#8594;</span></a>
           </article>
+          <article class="lab-card" data-lab="003" data-status="repository">
+            <div class="card-top"><span class="lab-number">003</span><span class="availability">IN THE REPOSITORY</span></div>
+            <h3>Bid Clarification Desk</h3>
+            <p>Draft a request for information for each line Lab 002 leaves with a person, grounded in the bid documents. A person approves it, and nothing is sent.</p>
+            <div class="mode-label"><strong>Offline path: recorded agent responses</strong>Replay of a live run from October 28, 2026. No new inference.</div>
+            <ul><li>A versioned prompt agent with file search</li><li>Every quote checked word for word against the documents</li><li>Approval that sends nothing</li></ul>
+            <a class="button secondary" href="https://github.com/ppiova/foundry-field-notes-labs/blob/main/samples/03-bid-clarification-desk/README.md">Open Lab 003 on GitHub <span aria-hidden="true">&#8599;</span></a>
+          </article>
+          <article class="lab-card" data-lab="004" data-status="repository">
+            <div class="card-top"><span class="lab-number">004</span><span class="availability">IN THE REPOSITORY</span></div>
+            <h3>Invoice Review Agent</h3>
+            <p>Review invoices against purchase orders and receipts with your own C# agent running in Foundry. A person decides, and nothing is paid.</p>
+            <div class="mode-label"><strong>Offline path: recorded agent responses</strong>Replay of a live run from October 28, 2026. No new inference.</div>
+            <ul><li>A hosted agent with its own identity and endpoint</li><li>The three-way match recomputed by the application</li><li>A changed bank account caught, and an injected instruction ignored</li></ul>
+            <a class="button secondary" href="https://github.com/ppiova/foundry-field-notes-labs/blob/main/samples/04-invoice-review-agent/README.md">Open Lab 004 on GitHub <span aria-hidden="true">&#8599;</span></a>
+          </article>
         </div>
-        <p class="caption">The guides include the problem, responsibility boundary, one case, C# entry points, a presentation route, and evidence limits. The apps and their setup instructions live in the repository.</p>
+        <p class="caption">The visual guides include the problem, responsibility boundary, one case, C# entry points, a presentation route, and evidence limits. Every app, its setup instructions, demo script, and code walkthrough live in the repository.</p>
       </section>
 
       <section id="approach" aria-labelledby="approach-title">
@@ -69,22 +85,20 @@
           <article class="flow-card"><span class="owner person">04 / THE REVIEW</span><h3>Test the boundary</h3><p>Change a quote, a threshold, or a reviewed answer. Observe what changes and what still requires human judgment.</p></article>
         </div>
         <aside class="takeaway"><strong>The reusable pattern is responsibility, not a particular SDK.</strong> Foundry supplies inference. Your application owns validation and review policy. A person resolves what remains uncertain.</aside>
-        <details><summary>What do I need to run the actual applications?</summary><p>The website itself needs only a browser. The .NET apps need Git, PowerShell 7, and the exact SDK in <code>global.json</code>: <strong>.NET 11 RC1</strong>. The Lab 001 Foundry connector and Lab 002 decision model are treated as preview in this snapshot.</p><pre tabindex="0" aria-label="PowerShell offline startup commands"><code>.\scripts\Test-Prerequisites.ps1
+        <details><summary>What do I need to run the actual applications?</summary><p>The website itself needs only a browser. The .NET apps need Git, PowerShell 7, and the exact SDK in <code>global.json</code>: <strong>.NET 11</strong> (SDK 11.0.100). The Lab 001 Foundry connector and Lab 002 decision model are treated as preview in this snapshot.</p><pre tabindex="0" aria-label="PowerShell offline startup commands"><code>.\scripts\Test-Prerequisites.ps1
 .\Start-Demo.ps1 -Lab 1 -Offline
 # Or, in a separate terminal:
 .\Start-Demo.ps1 -Lab 2 -Offline</code></pre><p>Lab 001 opens at <code>http://localhost:5187</code>; Lab 002 at <code>http://localhost:5190</code>. Package restore can require internet even in offline mode. Stop each server with Ctrl+C.</p><a href="https://github.com/ppiova/foundry-field-notes-labs#quickstart">Full prerequisites and quickstart</a></details>
       </section>
 
       <section id="next" aria-labelledby="next-title">
-        <div class="section-heading"><span class="section-number">04</span><div><p class="eyebrow">COMING NEXT / NOT IMPLEMENTED</p><h2 id="next-title">Continue the bid-review story.</h2></div></div>
+        <div class="section-heading"><span class="section-number">04</span><div><p class="eyebrow">COMING NEXT / NOT IMPLEMENTED</p><h2 id="next-title">Continue the accounts payable story.</h2></div></div>
         <p class="catalog-intro">The proposed sequence adds one lesson at a time. These are planned labs, not available guides, release dates, or authorization to provision services.</p>
         <div class="roadmap-grid">
-          <article class="roadmap-card" data-lab="003" data-status="planned"><p class="eyebrow">003 / NEXT PLANNED LAB</p><h3>Bid Clarification Desk</h3><p>Draft a clarification for a line that needs review. Keep a person in control, and send nothing.</p></article>
-          <article class="roadmap-card" data-lab="004" data-status="planned"><p class="eyebrow">004 / PLANNED</p><h3>Hosted Bid Reviewer</h3><p>Explore the boundary between application code, an agent hosted in Foundry, and its tools.</p></article>
-          <article class="roadmap-card" data-lab="005" data-status="planned"><p class="eyebrow">005 / PLANNED</p><h3>Overnight Bid Watch</h3><p>Explore scheduled review and how reviewer corrections could inform later work.</p></article>
-          <article class="roadmap-card" data-lab="006" data-status="planned"><p class="eyebrow">006 / PLANNED</p><h3>Measure and Improve</h3><p>Evaluate labeled cases, trace decisions, and investigate changes to agent instructions.</p></article>
-          <article class="roadmap-card" data-lab="007" data-status="planned"><p class="eyebrow">007 / PLANNED</p><h3>Voice Bid Desk</h3><p>Explore a voice interface for questions about a bid line, without hiding the review boundary.</p></article>
-          <article class="roadmap-card" data-lab="008" data-status="planned"><p class="eyebrow">008 / PLANNED</p><h3>Bid Coordinator Autopilot</h3><p>Explore a team-facing agent and the identity, access, and approval requirements around it.</p></article>
+          <article class="roadmap-card" data-lab="005" data-status="planned"><p class="eyebrow">005 / NEXT PLANNED LAB</p><h3>Overnight Invoice Run</h3><p>Explore reviewing the day's invoices on a schedule and how reviewer corrections could inform later work.</p></article>
+          <article class="roadmap-card" data-lab="006" data-status="planned"><p class="eyebrow">006 / PLANNED</p><h3>Measure and Improve</h3><p>Evaluate the agents on labeled invoices, trace each call, and investigate changes to agent instructions.</p></article>
+          <article class="roadmap-card" data-lab="007" data-status="planned"><p class="eyebrow">007 / PLANNED</p><h3>Voice Payables Desk</h3><p>Explore asking by voice why an invoice is on hold, without hiding the review boundary.</p></article>
+          <article class="roadmap-card" data-lab="008" data-status="planned"><p class="eyebrow">008 / PLANNED</p><h3>Payables Coordinator Autopilot</h3><p>Explore a team-facing agent and the identity, access, and approval requirements around it.</p></article>
         </div>
         <p class="caption">This is our proposed teaching sequence, not a claim that these implementations exist. Capability prerequisites and preview labels are recorded in the <a href="https://github.com/ppiova/foundry-field-notes-labs#coming-soon">repository roadmap</a> and must be rechecked before each lab ships.</p>
         <a class="button secondary" href="https://github.com/ppiova/foundry-field-notes-labs/blob/main/docs/learning-roadmap.md">Read the learning roadmap <span aria-hidden="true">&#8599;</span></a>

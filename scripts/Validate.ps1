@@ -54,36 +54,69 @@ try {
         if (!(Select-String -LiteralPath $report -Pattern '## Second opinion from ' -Quiet)) { throw 'The evaluation report has no second-opinion section.' }
         Write-Output 'PASS: Evaluation command replays the bundled recordings, including second opinions, and labels its report'
     } finally { Remove-Item -LiteralPath $report -ErrorAction SilentlyContinue }
+    & $dotnet run --no-build --project samples/03-bid-clarification-desk/tests/BidClarificationDesk.Checks
+    if ($LASTEXITCODE -ne 0) { throw 'Bid Clarification Desk checks failed.' }
+    & $dotnet run --no-build --project samples/04-invoice-review-agent/tests/InvoiceReview.Checks
+    if ($LASTEXITCODE -ne 0) { throw 'Invoice Review checks failed.' }
 
-    function Test-Sample([string]$directory, [string]$dll, [string[]]$clearSettings, [string]$testScript) {
+    function Get-FreePort {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
         $listener.Start()
         $port = $listener.LocalEndpoint.Port
         $listener.Stop()
-        $url = "http://127.0.0.1:$port"
+        $port
+    }
+    function Start-Server([string]$directory, [string[]]$arguments, [hashtable]$environment = @{}) {
         $info = [Diagnostics.ProcessStartInfo]::new()
         $info.FileName = $dotnet
         $info.WorkingDirectory = Join-Path $root $directory
         $info.UseShellExecute = $false
         $info.CreateNoWindow = $true
-        foreach ($arg in @($dll, '--urls', $url) + ($clearSettings | ForEach-Object { "--$_=" })) { $info.ArgumentList.Add($arg) }
-        $process = [Diagnostics.Process]::Start($info)
-        try {
-            $ready = $false
-            for ($attempt = 0; $attempt -lt 40; $attempt++) {
-                if ($process.HasExited) { throw "Temporary server for $directory exited before readiness." }
-                try { $status = Invoke-RestMethod "$url/api/status" -TimeoutSec 1; $ready = $true; break } catch { Start-Sleep -Milliseconds 250 }
-            }
-            if (!$ready) { throw "Temporary server for $directory was not ready within the startup window." }
-            if ($status.foundryConfigured) { throw 'Validation must not have Foundry configured.' }
-            & (Join-Path $PSScriptRoot $testScript) -BaseUrl $url
-        } finally {
-            if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit() }
-            $process.Dispose()
+        foreach ($arg in $arguments) { $info.ArgumentList.Add($arg) }
+        foreach ($name in $environment.Keys) { $info.Environment[$name] = $environment[$name] }
+        [Diagnostics.Process]::Start($info)
+    }
+    function Wait-Ready([Diagnostics.Process]$process, [string]$url, [string]$what) {
+        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+            if ($process.HasExited) { throw "Temporary server for $what exited before readiness." }
+            try { return Invoke-RestMethod $url -TimeoutSec 1 } catch { Start-Sleep -Milliseconds 250 }
         }
+        throw "Temporary server for $what was not ready within the startup window."
+    }
+    function Stop-Server([Diagnostics.Process]$process) {
+        if ($process -and !$process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+        if ($process) { $process.Dispose() }
+    }
+    function Test-Sample([string]$directory, [string]$dll, [string[]]$clearSettings, [string]$testScript, [string[]]$extraSettings = @(), [switch]$LiveLocalAgent) {
+        $url = "http://127.0.0.1:$(Get-FreePort)"
+        $process = Start-Server $directory (@($dll, '--urls', $url) + ($clearSettings | ForEach-Object { "--$_=" }) + $extraSettings)
+        try {
+            $status = Wait-Ready $process "$url/api/status" $directory
+            if ($status.foundryConfigured) { throw 'Validation must not have Foundry configured.' }
+            if ($LiveLocalAgent) { & (Join-Path $PSScriptRoot $testScript) -BaseUrl $url -LiveLocalAgent } else { & (Join-Path $PSScriptRoot $testScript) -BaseUrl $url }
+        } finally { Stop-Server $process }
     }
     Test-Sample 'samples/01-support-signal/src/SupportSignal' 'bin/Debug/net11.0/SupportSignal.dll' @('FOUNDRY_PROJECT_ENDPOINT', 'FOUNDRY_MODEL') 'Test-Demo.ps1'
     Test-Sample 'samples/02-bid-review-queue/src/BidReviewQueue' 'bin/Debug/net11.0/BidReviewQueue.dll' @('FOUNDRY_RESOURCE_ENDPOINT', 'FOUNDRY_DECISION_DEPLOYMENT', 'FOUNDRY_ESCALATION_DEPLOYMENT', 'FOUNDRY_ESCALATION_MODEL', 'BID_REVIEW_REPLAY_FILE', 'BID_REVIEW_ESCALATION_REPLAY_FILE') 'Test-BidReviewQueue.ps1'
+    Test-Sample 'samples/03-bid-clarification-desk/src/BidClarificationDesk' 'bin/Debug/net11.0/BidClarificationDesk.dll' @('FOUNDRY_PROJECT_ENDPOINT', 'FOUNDRY_RFI_AGENT', 'FOUNDRY_RFI_AGENT_VERSION') 'Test-BidClarificationDesk.ps1'
+    $invoiceSettings = @('INVOICE_AGENT_ENDPOINT', 'INVOICE_AGENT_CREDENTIAL')
+    Test-Sample 'samples/04-invoice-review-agent/src/InvoiceDesk' 'bin/Debug/net11.0/InvoiceDesk.dll' $invoiceSettings 'Test-InvoiceReview.ps1'
+    # Lab 004's hosted agent, run here as its own code with scripted proposals: no model and no Azure. It targets .NET 10,
+    # Foundry's runtime, and rolls forward to the repository's .NET 11 runtime where .NET 10 is not installed.
+    $agentPort = Get-FreePort
+    $agentHome = Join-Path ([IO.Path]::GetTempPath()) "invoice-agent-validation-$PID"
+    $agent = Start-Server 'samples/04-invoice-review-agent/src/InvoiceAgent' @('bin/Debug/net10.0/InvoiceAgent.dll') @{
+        PORT = "$agentPort"; INVOICE_AGENT_MODEL = 'scripted'; INVOICE_AGENT_RECORDS = 'bundled'; HOME = $agentHome
+        DOTNET_ROLL_FORWARD = 'Major'; DOTNET_ROLL_FORWARD_TO_PRERELEASE = '1'
+    }
+    try {
+        $null = Wait-Ready $agent "http://127.0.0.1:$agentPort/readiness" 'the invoice agent'
+        Test-Sample 'samples/04-invoice-review-agent/src/InvoiceDesk' 'bin/Debug/net11.0/InvoiceDesk.dll' $invoiceSettings 'Test-InvoiceReview.ps1' `
+            @("--INVOICE_AGENT_ENDPOINT=http://127.0.0.1:$agentPort/invocations", '--INVOICE_AGENT_CREDENTIAL=none') -LiveLocalAgent
+    } finally {
+        Stop-Server $agent
+        Remove-Item -Recurse -Force -LiteralPath $agentHome -ErrorAction SilentlyContinue
+    }
 
     $trackedMarkdown = & git ls-files --cached --others --exclude-standard '*.md'
     foreach ($path in $trackedMarkdown) {
@@ -95,5 +128,5 @@ try {
             if (!(Test-Path -LiteralPath (Join-Path $file.DirectoryName $target))) { throw "Broken Markdown link in ${path}: $target" }
         }
     }
-    Write-Output 'Validation passed: build, offline checks, recorded-run evaluation, HTTP checks for both labs and local Markdown links. No live Azure calls.'
+    Write-Output 'Validation passed: build, offline checks, recorded-run evaluation, HTTP checks for all four labs, Lab 004''s agent run locally with scripted proposals, and local Markdown links. No live Azure calls.'
 } finally { Pop-Location }
