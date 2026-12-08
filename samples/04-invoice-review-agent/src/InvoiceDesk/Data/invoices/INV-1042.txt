@@ -1,0 +1,13 @@
+RIDGEWAY INDUSTRIAL SUPPLY
+1180 Mill Race Road, Dayton, OH 45402
+
+INVOICE INV-1042                                  Date: 2026-10-21
+Bill to: Harbor Point Manufacturing, Accounts Payable
+Customer PO: PO-7790                              Terms: Net 30
+
+Qty   Description                                   Unit price      Amount
+120   Gasket, full face, 6 in., 150 lb                    4.25      510.00
+                                                    Total due      510.00
+
+Remit to: Ridgeway Industrial Supply, account ending 4417
+Questions: (555) 010-2210

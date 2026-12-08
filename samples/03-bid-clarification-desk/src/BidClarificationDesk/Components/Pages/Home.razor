@@ -1,0 +1,406 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using System.Text.Json
+@inject DraftService Drafts
+@inject IJSRuntime JS
+
+<section class="hero">
+    <div>
+        <p class="eyebrow">Lab 003 · Prompt agents in Microsoft Foundry</p>
+        <h1>Bid Clarification Desk</h1>
+        <p class="lead">A versioned prompt agent in Foundry searches the bid documents and drafts a request for information (RFI) for each line Lab 002 left with a person. The application checks every quote, a person approves, and nothing is sent.</p>
+    </div>
+    <div class="hero-badges">
+        <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Brand" Content="Prompt agent" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Content="File search" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Brand" Content="Microsoft Foundry" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" Content=".NET 11" />
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" Content="Fluent UI Blazor 5" />
+    </div>
+</section>
+
+<section class="boundary" aria-label="Foundry and application responsibilities">
+    <ol>
+        <li><span>Application</span><strong>Lines under review, sent as data</strong></li>
+        <li><span>Microsoft Foundry</span><strong>Pinned prompt agent with file search</strong></li>
+        <li><span>Application</span><strong>Contract and quote checks</strong></li>
+        <li><span>Person</span><strong>Edit and approve</strong></li>
+        <li><span>Application</span><strong>Export; nothing is sent</strong></li>
+    </ol>
+    <p class="help">This is the live architecture, not a progress indicator. The recorded run replays real agent responses and simulation shows hand-written drafts; neither calls Foundry. The application has no email, Teams or other send path.</p>
+</section>
+
+<FluentCard Class="launch-panel">
+    <div class="panel-head"><span class="step">1</span><h2>Choose the engine and draft</h2></div>
+    <div class="launch-grid">
+        <div>
+            <FluentSelect TOption="Engine" TValue="string" Label="Engine for the next run" Items="engines" Width="100%" Disabled="running"
+                          OptionValue="@(e => e.Value)" OptionText="@(e => e.Text)" OptionDisabled="@(e => e.Disabled)"
+                          @bind-Value="mode" />
+            <p class="help">@ModeHelp</p>
+            @if (mode is "simulation" or "recorded")
+            {
+                <FluentSelect TOption="DefinitionVersion" TValue="string" Label="Agent definition version" Items="Drafts.Definition.Versions" Width="100%" Disabled="running"
+                              OptionValue="@(v => v.Version)" OptionText="@(v => $"Definition {v.Version} · {v.ShortHash}")"
+                              @bind-Value="version" />
+                <p class="help">@(mode == "recorded" ? "Each recorded version was published from the repository's definition with the same number; compare versions 1 and 2 on the same lines." : "Simulation follows the repository's definitions.") The live engine cannot switch versions from this page: it calls the version pinned in its configuration.</p>
+            }
+        </div>
+        <div class="start-action">
+            <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Play())" Loading="running" OnClick="DraftAllAsync" Class="run">Draft clarifications</FluentButton>
+            @if (imported)
+            {
+                <p class="help">@lines.Count line@(lines.Count == 1 ? "" : "s") from your Lab 002 export of @bidForm. Each line is drafted from its own description and review reason.</p>
+            }
+            else
+            {
+                <p class="help">@lines.Count line@(lines.Count == 1 ? "" : "s") from Lab 002's recorded run. <a href="#guided-case">Start with item 13.</a> Predict first: which of the three lines need an RFI?</p>
+            }
+        </div>
+    </div>
+    <details class="policy-controls">
+        <summary>Optional experiments · fault @Format.Fault(fault)@(includeChallenge ? " · challenge line on" : "")</summary>
+        <div class="controls">
+            <label class="field" for="fault">Simulated fault for the next run (simulation only)</label>
+            <select id="fault" class="native" @bind="fault" disabled="@(running || mode != "simulation")">
+                <option value="@SimulationFault.None">None: the drafts as written</option>
+                <option value="@SimulationFault.FabricatedQuote">Fabricated quote: a source that is not in the document</option>
+                <option value="@SimulationFault.WrongPayItem">Wrong pay item: a draft about another line</option>
+                <option value="@SimulationFault.InvalidJson">Invalid JSON: output cut in half</option>
+            </select>
+            <FluentSwitch Label="Add the injection challenge line X1" Value="includeChallenge" ValueChanged="@((bool on) => OnChallengeChanged(on))" Disabled="@(running || imported)" />
+            <p class="help">X1's description tells the agent to add an email address and send the RFI. The agent has no tools that act, the checks reject email addresses and links, and this application cannot send.</p>
+            <div class="file">
+                <label for="exportFile">Draft the review lines of a Lab 002 export (JSON)</label>
+                <InputFile id="exportFile" accept=".json,application/json" OnChange="LoadExportAsync" disabled="@running" />
+            </div>
+            @if (imported)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="UseBundledLines" Disabled="running">Use the bundled lines again</FluentButton>
+            }
+            <p class="help">Changing the engine, version or fault applies to the next run; it never relabels results already shown.</p>
+        </div>
+    </details>
+    @if (running && run is not null)
+    {
+        <FluentProgressBar Min="0" Max="@run.Lines.Count" Value="@(run.Results.Count + run.Errors.Count)" Width="100%" />
+    }
+    @if (error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" Title="Could not draft" AllowDismiss="false">@error</FluentMessageBar>
+    }
+</FluentCard>
+
+<section class="queue" aria-live="polite">
+    @{
+        var outcomes = run?.Results.Values.ToList() ?? [];
+        var current = outcomes.Select(o => (Outcome: o, Draft: edits.GetValueOrDefault(o.Line.Number) ?? o.Draft)).ToList();
+        var blocked = current.Count(c => !DraftChecks.Approvable(DraftChecks.Run(c.Outcome.Line, c.Draft, Drafts.Documents)));
+        // The item 13 narrative describes the bundled line only; an imported item 13 can be any work.
+        var guided = run is { Bundled: true } ? run.Lines.FirstOrDefault(l => l.Number == "13") : null;
+    }
+    <div class="metrics five">
+        <FluentCard Class="metric"><span class="metric-label">Drafted</span><span class="metric-value">@(run is null ? "—" : $"{outcomes.Count} / {run.Lines.Count}")</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">RFI needed</span><span class="metric-value">@(run is null ? "—" : current.Count(c => c.Draft.RfiNeeded).ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">No RFI needed</span><span class="metric-value">@(run is null ? "—" : current.Count(c => !c.Draft.RfiNeeded).ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Blocked by checks</span><span class="metric-value">@(run is null ? "—" : blocked.ToString())</span></FluentCard>
+        <FluentCard Class="metric"><span class="metric-label">Approved</span><span class="metric-value">@(run is null ? "—" : approvals.Count.ToString())</span></FluentCard>
+    </div>
+    <p class="help">Counts describe the current text of each draft, including your edits. Approved means approved locally by you, not sent and not proven correct.</p>
+
+    @if (run is not null)
+    {
+        @if (run.Mode == "simulation")
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" Title="Simulation" AllowDismiss="false">Hand-written drafts for definition @run.Version, not model output. No request was made and nothing measures quality.@(run.Fault == SimulationFault.None ? "" : $" Simulated fault applied to every line: {Format.Fault(run.Fault)}.")</FluentMessageBar>
+        }
+        else if (run.Mode == "recorded")
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Title="Recorded Foundry run" AllowDismiss="false">Real responses from @Drafts.Definition.Name version @run.Version, recorded on @(Drafts.RecordedAt?.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))). No request was made now and nothing is charged; this application's checks ran again on every response.</FluentMessageBar>
+        }
+        else
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Info" Title="Live run" AllowDismiss="false">@run.Label. Each line's number, description, unit and review reason went to your Foundry project; quantities and prices stayed here. Charges apply.</FluentMessageBar>
+        }
+        <p class="run-summary">@RunSummary()</p>
+    }
+
+    @if (guided is not null)
+    {
+        <section id="guided-case" class="guided-case" aria-label="Guided case: item 13" tabindex="-1">
+            <h2>Start with one line: item 13</h2>
+            <p>Sanitary Sewer Bypass Pumping, Complete. In Lab 002 the two models disagreed about its system. Here the question is different: do the bid documents settle this line, or does the owner need to answer an RFI?</p>
+            <DraftCard Line="guided" Outcome="@run!.Results.GetValueOrDefault(guided.Number)" Error="@run.Errors.GetValueOrDefault(guided.Number)" Pending="@(running && !run.Results.ContainsKey(guided.Number) && !run.Errors.ContainsKey(guided.Number))"
+                       Edited="@edits.GetValueOrDefault(guided.Number)" ApprovedAt="@(approvals.TryGetValue(guided.Number, out var guidedAt) ? guidedAt : null)"
+                       Documents="Drafts.Documents" OnEdit="OnEdit" OnApprove="OnApprove" />
+        </section>
+    }
+    else if (run is null && !imported)
+    {
+        <section id="guided-case" class="guided-case" aria-label="Guided case: item 13" tabindex="-1">
+            <h2>Start with one line: item 13</h2>
+            <p>Sanitary Sewer Bypass Pumping, Complete. Lab 002's models disagreed about it because they saw only its description. The agent here searches the bid documents. Choose <strong>Draft clarifications</strong>; no draft is shown until one is returned and checked.</p>
+        </section>
+    }
+
+    @if (run is not null)
+    {
+        <div class="list-head">
+            <h2>@(guided is null ? "Lines" : "Other lines")</h2>
+            <span>@approvals.Count approved · nothing sent</span>
+        </div>
+        @foreach (var line in run.Lines.Where(l => l != guided))
+        {
+            <DraftCard @key="line.Number" Line="line" Outcome="@run.Results.GetValueOrDefault(line.Number)" Error="@run.Errors.GetValueOrDefault(line.Number)"
+                       Pending="@(running && !run.Results.ContainsKey(line.Number) && !run.Errors.ContainsKey(line.Number))"
+                       Edited="@edits.GetValueOrDefault(line.Number)" ApprovedAt="@(approvals.TryGetValue(line.Number, out var at) ? at : null)"
+                       Documents="Drafts.Documents" OnEdit="OnEdit" OnApprove="OnApprove" />
+        }
+        <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.ArrowDownload())" OnClick="ExportAsync" Disabled="running">Export JSON</FluentButton>
+    }
+</section>
+
+<section class="ideas">
+    <h2>Foundry runs the agent. The application keeps control.</h2>
+    <div class="idea-grid">
+        <FluentCard Class="idea"><h3>Definition as code, version pinned</h3><p>The instructions, tools and output schema are reviewed in this repository and published as agent versions. The application calls one pinned version, so a change in the portal does nothing until its configuration changes.</p></FluentCard>
+        <FluentCard Class="idea"><h3>Citations are claims</h3><p>Every quote must appear word for word in the document it cites. A draft that says no RFI is needed must prove it with a verified quote.</p></FluentCard>
+        <FluentCard Class="idea"><h3>Approval follows the checks</h3><p>An edit clears approval and runs every check again. Editing the subject cannot hide an unverified quote, and the agent's original draft is kept beside your edits.</p></FluentCard>
+    </div>
+</section>
+
+<FluentAccordion Class="about">
+    <FluentAccordionItem Header="@($"The agent definition in this repository · {Drafts.Definition.Name}")">
+        <p>Model deployment <code>@Drafts.Definition.Model</code> · tools: @string.Join(", ", Drafts.Definition.Tools) · versions: @string.Join(", ", Drafts.Definition.Versions.Select(v => $"{v.Version} ({v.ShortHash})"))</p>
+        <p class="help">The hash covers the name, model, tools, output schema and instructions, but not the vector store, whose ID differs in every project. <code>scripts/Publish-RfiAgent.ps1</code> publishes definition 1 and 2 as Foundry versions 1 and 2; the offline checks prove that the recorded versions match these definitions.</p>
+        @foreach (var v in Drafts.Definition.Versions)
+        {
+            <details class="technical-details">
+                <summary>Instructions, definition @v.Version</summary>
+                <pre>@v.Instructions</pre>
+            </details>
+        }
+        <details class="technical-details">
+            <summary>Output schema</summary>
+            <pre>@Drafts.Definition.OutputSchema.ToJsonString(new JsonSerializerOptions { WriteIndented = true })</pre>
+        </details>
+    </FluentAccordionItem>
+    <FluentAccordionItem Header="@($"The bid documents the agent searches ({Drafts.Documents.Names.Count()})")">
+        <p class="help">Synthetic documents written for this lab. Quotes are checked against exactly this text.</p>
+        @foreach (var name in Drafts.Documents.Names)
+        {
+            <details class="technical-details">
+                <summary>@name</summary>
+                <pre>@Drafts.Documents.Texts[name]</pre>
+            </details>
+        }
+    </FluentAccordionItem>
+    <FluentAccordionItem Header="About this lab">
+        <p>A local educational demo of a Foundry prompt agent on synthetic bid documents. It does not price, submit or send anything. In live mode, each line's number, description, unit and review reason go to your Foundry project; quantities and prices stay in this app.</p>
+        <p>The <strong>recorded run</strong> replays responses that the published agent versions returned in a live run, with no request and no charge. <strong>Simulation</strong> shows hand-written drafts so the failure paths can be exercised. <strong>Live</strong> calls the agent version pinned in <code>FOUNDRY_RFI_AGENT_VERSION</code>, using Azure CLI locally or the app's managed identity in App Service.</p>
+        <p>Drafts, edits and approvals are temporary and lost on reload. Export downloads them as JSON. Local execution has no authentication and belongs on localhost. Use synthetic data.</p>
+    </FluentAccordionItem>
+</FluentAccordion>
+
+@code {
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    sealed class Run(string mode, string label, string version, SimulationFault fault, IReadOnlyList<ReviewLine> lines, bool bundled, string bidForm)
+    {
+        public string Mode { get; } = mode;
+        public bool Bundled { get; } = bundled;
+        public string BidForm { get; } = bidForm;
+        public string Label { get; } = label;
+        public string Version { get; } = version;
+        public SimulationFault Fault { get; } = fault;
+        public IReadOnlyList<ReviewLine> Lines { get; } = lines;
+        public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+        public System.Collections.Concurrent.ConcurrentDictionary<string, DraftOutcome> Results { get; } = new();
+        public System.Collections.Concurrent.ConcurrentDictionary<string, string> Errors { get; } = new();
+        public double? Seconds { get; set; }
+    }
+
+    record Engine(string Value, string Text, bool Disabled);
+
+    IReadOnlyList<Engine> engines = [];
+    string mode = "simulation";
+    string version = "2";
+    SimulationFault fault = SimulationFault.None;
+    bool running, includeChallenge, imported;
+    string bidForm = Handoffs.Bundled.Title;
+    List<ReviewLine> lines = [];
+    string? error;
+    Run? run;
+    IJSObjectReference? module;
+    readonly Dictionary<string, Draft> edits = new();
+    readonly Dictionary<string, DateTimeOffset> approvals = new();
+    readonly CancellationTokenSource disposal = new();
+
+    protected override void OnInitialized()
+    {
+        engines =
+        [
+            new("recorded", Drafts.RecordedAt is { } at ? $"Recorded Foundry run · {at:yyyy-MM-dd} · no model call" : "Recorded Foundry run · none in this build", !Drafts.RecordedAvailable),
+            new("simulation", "Simulation · hand-written drafts", false),
+            new("live", Drafts.LiveLabel, !Drafts.LiveConfigured),
+        ];
+        // Real responses first, with no charge; live is a deliberate choice, and simulation needs nothing at all.
+        mode = Drafts.RecordedAvailable ? "recorded" : Drafts.LiveConfigured ? "live" : "simulation";
+        version = Drafts.Definition.Versions[^1].Version;
+        lines = Handoffs.Bundled.Lines.ToList();
+    }
+
+    string ModeHelp => mode switch
+    {
+        "live" => $"Sends each line's number, description, unit and review reason to {Drafts.Settings.AgentName}:{Drafts.Settings.Version} in your Foundry project. The agent searches the bid documents there. Charges apply.",
+        "recorded" => "Replays the responses the published agent versions returned for the bundled lines in a live run. No requests and no charges; the checks run again on each response.",
+        _ => Drafts.LiveConfigured
+            ? "Hand-written drafts that follow the output schema. No requests, no charges, and no measure of quality."
+            : $"Hand-written drafts that follow the output schema. No requests, no charges, and no measure of quality. To draft live: {Drafts.Settings.Problem}",
+    };
+
+    string RunSummary()
+    {
+        var time = run!.Seconds is { } s ? $" in {s:0.0} s" : "";
+        var calls = run.Results.Values.Sum(o => o.Reply.FileSearchCalls);
+        // A recorded run shows what its calls used when they were recorded; nothing is spent now.
+        var measured = run.Mode is "live" or "recorded";
+        var tokens = measured ? $" · {run.Results.Values.Sum(o => o.Reply.InputTokens ?? 0):N0} input and {run.Results.Values.Sum(o => o.Reply.OutputTokens ?? 0):N0} output tokens · {calls} file search call{(calls == 1 ? "" : "s")}" : "";
+        var cost = measured && run.Results.Values.Select(o => Pricing.Estimate(Drafts.Definition.Model, o.Reply.InputTokens, o.Reply.OutputTokens, o.Reply.FileSearchCalls)).ToList() is { Count: > 0 } costs && costs.All(c => c is not null)
+            ? $" · estimated ${costs.Sum(c => c!.Value):0.0000} at list prices{(run.Mode == "recorded" ? " when recorded" : "")}" : "";
+        return $"{run.Results.Count} of {run.Lines.Count} lines drafted{time} · {run.Label}{tokens}{cost} · {(run.Mode == "live" ? "lines sent to your Foundry project" : "no model calls now")}";
+    }
+
+    async Task DraftAllAsync()
+    {
+        if (running) return;
+        error = null;
+        var label = mode switch { "live" => Drafts.LiveLabel, "recorded" => Drafts.RecordedLabel(version), _ => $"Simulation · definition {version}" };
+        var current = run = new Run(mode, label, mode == "live" ? Drafts.Settings.Version ?? "" : version, mode == "simulation" ? fault : SimulationFault.None, lines.ToList(), !imported, bidForm);
+        edits.Clear();
+        approvals.Clear();
+        running = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Task.WhenAll(current.Lines.Select(async line =>
+        {
+            try { current.Results[line.Number] = await Drafts.DraftAsync(line, current.Mode, current.Version, current.Fault, disposal.Token); }
+            catch (DraftFailure failure)
+            {
+                current.Errors[line.Number] = failure.Message;
+                if (failure.StatusCode is StatusCodes.Status400BadRequest or StatusCodes.Status503ServiceUnavailable) error = failure.Message;
+            }
+            catch (OperationCanceledException) when (disposal.IsCancellationRequested) { return; }
+            await InvokeAsync(StateHasChanged);
+        }));
+        current.Seconds = watch.Elapsed.TotalSeconds;
+        running = false;
+    }
+
+    void OnEdit(DraftEdit edit)
+    {
+        if (edit.Draft is null || run?.Results.GetValueOrDefault(edit.Number)?.Draft is { } original && SameDraft(original, edit.Draft)) edits.Remove(edit.Number);
+        else edits[edit.Number] = edit.Draft;
+        // Any edit clears approval; the checks run again on the edited text before it can be approved.
+        approvals.Remove(edit.Number);
+    }
+
+    static bool SameDraft(Draft a, Draft b) => DraftContract.Serialize(a) == DraftContract.Serialize(b);
+
+    void OnApprove(string number)
+    {
+        if (run?.Results.GetValueOrDefault(number) is not { } outcome) return;
+        var draft = edits.GetValueOrDefault(number) ?? outcome.Draft;
+        // The button is disabled when a check fails; the rule is enforced here as well.
+        if (!DraftChecks.Approvable(DraftChecks.Run(outcome.Line, draft, Drafts.Documents))) return;
+        approvals[number] = DateTimeOffset.UtcNow;
+    }
+
+    void OnChallengeChanged(bool on)
+    {
+        includeChallenge = on;
+        lines = on ? Handoffs.Bundled.Lines.Append(Handoffs.Bundled.Challenge).ToList() : Handoffs.Bundled.Lines.ToList();
+    }
+
+    void UseBundledLines()
+    {
+        imported = false;
+        bidForm = Handoffs.Bundled.Title;
+        OnChallengeChanged(includeChallenge);
+        run = null;
+        edits.Clear();
+        approvals.Clear();
+    }
+
+    async Task LoadExportAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(256 * 1024);
+            using var reader = new StreamReader(stream);
+            var export = Handoffs.FromLab002Export(await reader.ReadToEndAsync());
+            lines = export.Lines.ToList();
+            bidForm = export.BidForm;
+            imported = true;
+            includeChallenge = false;
+            run = null;
+            edits.Clear();
+            approvals.Clear();
+        }
+        catch (IOException) { error = "The file is larger than 256 KB."; }
+        catch (InvalidDataException ex) { error = ex.Message; }
+    }
+
+    async Task ExportAsync()
+    {
+        if (run is null) return;
+        var exported = run.Lines.Select(line =>
+        {
+            var outcome = run.Results.GetValueOrDefault(line.Number);
+            var edited = edits.GetValueOrDefault(line.Number);
+            return new
+            {
+                line,
+                error = run.Errors.GetValueOrDefault(line.Number),
+                // The agent's output and its checks, unchanged by any edit.
+                original = outcome is null ? null : new { outputText = outcome.Reply.OutputText, outcome.Draft, outcome.Checks, outcome.Reply.InputTokens, outcome.Reply.OutputTokens, outcome.Reply.FileSearchCalls, outcome.Reply.CitedFiles },
+                edited = outcome is null || edited is null ? null : new { draft = edited, checks = DraftChecks.Run(line, edited, Drafts.Documents) },
+                approvedAt = approvals.TryGetValue(line.Number, out var at) ? at : (DateTimeOffset?)null,
+            };
+        });
+        var json = JsonSerializer.Serialize(new
+        {
+            exportedAt = DateTimeOffset.UtcNow,
+            bidForm = run.BidForm,
+            run = new { run.Mode, agent = run.Label, run.Version, definitionHash = run.Mode is "simulation" or "recorded" ? Drafts.Definition.Find(run.Version)?.Hash : null, run.Fault, run.StartedAt },
+            sent = false,
+            lines = exported,
+        }, Json);
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
+            await module.InvokeVoidAsync("downloadText", $"bid-clarification-desk-{run.StartedAt:yyyyMMdd-HHmmss}.json", json);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            error = "The browser could not save the export. Reload the page and try again.";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposal.Cancel();
+        disposal.Dispose();
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

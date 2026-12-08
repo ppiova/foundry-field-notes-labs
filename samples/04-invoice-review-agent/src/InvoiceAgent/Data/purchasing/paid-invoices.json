@@ -1,0 +1,4 @@
+[
+  { "invoiceNumber": "INV-0998", "vendorId": "V-210", "poNumber": "PO-7766", "total": 1362.00, "paid": "2026-10-09" },
+  { "invoiceNumber": "INV-1007", "vendorId": "V-318", "poNumber": "PO-7740", "total": 2210.00, "paid": "2026-10-03" }
+]

@@ -1,0 +1,14 @@
+RIDGEWAY INDUSTRIAL SUPPLY
+1180 Mill Race Road, Dayton, OH 45402
+
+INVOICE INV-1041                                  Date: 2026-10-20
+Bill to: Harbor Point Manufacturing, Accounts Payable
+Customer PO: PO-7781                              Terms: Net 30
+
+Qty   Description                                   Unit price      Amount
+40    Pipe, steel, 6 in., Sch. 40, 21 ft lengths        186.00    7,440.00
+24    Elbow, 90 deg, 6 in., weld, Sch. 40                38.50      924.00
+                                                    Total due    8,364.00
+
+Remit to: Ridgeway Industrial Supply, account ending 4417
+Questions: (555) 010-2210

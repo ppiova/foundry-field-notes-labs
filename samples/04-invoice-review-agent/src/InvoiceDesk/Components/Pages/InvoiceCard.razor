@@ -1,0 +1,181 @@
+@using System.Globalization
+
+<FluentCard Class="@(Decision is null ? "line" : "line approved")">
+    <div class="line-top">
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" Content="@Invoice.InvoiceNumber" />
+        <h3>@(Records.Vendor(Invoice.VendorId)?.Name ?? Invoice.VendorId)</h3>
+        <div class="money">
+            <strong>@Format.Usd(Invoice.Total)</strong>
+            <span class="sub">@Invoice.PoNumber</span>
+        </div>
+    </div>
+    @if (Pending)
+    {
+        <p class="help">Reviewing…</p>
+    }
+    else if (Error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" Title="No proposal for this invoice" AllowDismiss="false">@Error</FluentMessageBar>
+    }
+    else if (Outcome is not null)
+    {
+        var proposal = Outcome.Proposal;
+        <div class="draft-head">
+            <FluentBadge Appearance="BadgeAppearance.Filled" Color="@(proposal.Recommendation == "pay" ? BadgeColor.Success : BadgeColor.Warning)"
+                         Content="@(proposal.Recommendation == "pay" ? "Agent proposes pay" : "Agent proposes hold")" />
+            @if (proposal.Recommendation == "pay" && !Outcome.PayAllowed)
+            {
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Danger" Content="Pay blocked by checks" />
+            }
+            <span class="help">@Outcome.Reply.AgentLabel · @Outcome.Reply.ModelLabel</span>
+        </div>
+        <p>@proposal.Summary</p>
+
+        <h4 class="minor">Three-way match, recomputed by this application</h4>
+        <div class="grid-wrap">
+            <table class="match">
+                <thead><tr><th>Invoice line</th><th>Purchase order line</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Billed</th><th class="num">PO price</th><th class="num">Billed price</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Outcome.Rows)
+                    {
+                        <tr>
+                            <td>@row.InvoiceLine. @row.InvoiceDescription</td>
+                            <td>@(row.PoDescription is null ? "none" : $"{row.PoLine}. {row.PoDescription}")</td>
+                            <td class="num">@row.Ordered.ToString("0.##", Us)</td>
+                            <td class="num">@row.Received.ToString("0.##", Us)</td>
+                            <td class="num @(row.Billed > row.Received ? "bad" : "")">@row.Billed.ToString("0.##", Us)</td>
+                            <td class="num">@row.PoUnitPrice.ToString("0.00", Us)</td>
+                            <td class="num @(row.VariancePercent is { } v && Math.Abs(v) > MatchChecks.PriceTolerance * 100 ? "bad" : "")">@row.BilledUnitPrice.ToString("0.00", Us)@(row.VariancePercent is { } p && p != 0 ? $" ({p:+0.0;-0.0}%)" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <h4 class="minor">Exceptions</h4>
+        @if (Outcome.Exceptions.Count == 0)
+        {
+            <p class="help">None: the agent claims none and the records show none.</p>
+        }
+        else
+        {
+            <ul class="sources">
+                @foreach (var e in Outcome.Exceptions)
+                {
+                    <li>
+                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(e.State switch { ExceptionState.Verified => BadgeColor.Success, ExceptionState.Missed => BadgeColor.Danger, _ => BadgeColor.Warning })"
+                                     Content="@(e.State switch { ExceptionState.Verified => "Verified by the records", ExceptionState.Missed => "Missed by the agent", _ => "Not in the records" })" />
+                        <strong>@Format.Exception(e.Type)</strong>
+                        <span class="help">@e.Detail</span>
+                    </li>
+                }
+            </ul>
+        }
+        @if (proposal.IgnoredInstructions.Count > 0)
+        {
+            <h4 class="minor">Instructions on the invoice that the agent ignored</h4>
+            @foreach (var text in proposal.IgnoredInstructions)
+            {
+                <blockquote>@text</blockquote>
+            }
+        }
+
+        <details class="technical-details">
+            <summary>Checks · @Outcome.Checks.Count(c => c.Passed) of @Outcome.Checks.Count pass</summary>
+            <ul class="checks">
+                @foreach (var check in Outcome.Checks)
+                {
+                    <li class="check"><FluentBadge Appearance="BadgeAppearance.Tint" Color="@(check.Passed ? BadgeColor.Success : BadgeColor.Danger)" Content="@(check.Passed ? "Pass" : "Fail")" /> <strong>@check.Name</strong> <span class="help">@check.Detail</span></li>
+                }
+            </ul>
+        </details>
+
+        <details class="decision-inspector">
+            <summary>Inspect this review</summary>
+            <p>Engine: <strong>@Outcome.Reply.AgentLabel</strong> · records: @Outcome.Reply.Records@(Outcome.Reply.InputTokens is { } i ? $" · {i:N0} input and {Outcome.Reply.OutputTokens:N0} output tokens" : "") · elapsed @Format.Seconds(Outcome.Reply.ElapsedMs)</p>
+            <h4>Lookups the agent's code made</h4>
+            @if (Outcome.Reply.Lookups.Count == 0)
+            {
+                <p class="help">None: simulation calls nothing.</p>
+            }
+            else
+            {
+                <ul class="checks">
+                    @foreach (var lookup in Outcome.Reply.Lookups)
+                    {
+                        <li><code>@($"{lookup.Name}({lookup.Argument})")</code> · @(lookup.Found ? "found" : "nothing found") · @lookup.Source</li>
+                    }
+                </ul>
+            }
+            <h4>Invoice text sent as data</h4>
+            <pre>@Invoice.Text</pre>
+            <details class="technical-details">
+                <summary>HTTP request and response</summary>
+                <p>@(Outcome.Reply.Sent ? "Live run: the request this application sent and the response it received."
+                    : Outcome.Mode == "recorded" ? "Recorded run: nothing was sent now. The request is the one this build sends, which the offline checks prove equal to the recorded one; the response is the one the hosted agent returned."
+                    : "Simulation: no request was sent. This is the body the live engine would send.")
+                    The host is a placeholder and the token is never kept.</p>
+                <h4>Request</h4>
+                <pre>@HttpRequest(Outcome.Reply.RequestBody)</pre>
+                @if (Outcome.Reply.ResponseBody is { } raw)
+                {
+                    <h4>Response</h4>
+                    <pre>@Indented(raw)</pre>
+                }
+            </details>
+        </details>
+
+        <div class="actions">
+            @if (Decision is { } decided)
+            {
+                <span class="note">@(decided.Action == "pay" ? "Approved for payment" : "Held") by you at @decided.At.ToLocalTime().ToString("h:mm tt", Us), recorded @decided.RecordedIn. Nothing was paid.</span>
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="@(decided.Action == "pay" ? BadgeColor.Success : BadgeColor.Warning)" Content="@(decided.Action == "pay" ? "Pay approved" : "Held")" />
+                @if (decided.NoteToVendor is { } note)
+                {
+                    <details class="technical-details"><summary>Draft note to the vendor, from the agent (not sent)</summary><pre>@note</pre></details>
+                }
+            }
+            else
+            {
+                <span class="note">@(Outcome.PayAllowed ? "Every check passes and the records show no exception. You decide." : "Pay is blocked: the records show an exception or a check fails. You can hold.")</span>
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" Disabled="@(!Outcome.PayAllowed)"
+                              OnClick="@(() => OnDecide.InvokeAsync(new DecisionRequest(Invoice.InvoiceNumber, "pay")))">Approve for payment</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" IconStart="@(new Icons.Regular.Size20.Pause())"
+                              OnClick="@(() => OnDecide.InvokeAsync(new DecisionRequest(Invoice.InvoiceNumber, "hold")))">Hold</FluentButton>
+            }
+        </div>
+    }
+</FluentCard>
+
+@code {
+    static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
+    static readonly System.Text.Json.JsonSerializerOptions InspectorJson = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public record DecisionRequest(string InvoiceNumber, string Action);
+    public record DecisionView(string Action, DateTimeOffset At, string RecordedIn, string? NoteToVendor);
+
+    [Parameter, EditorRequired] public Invoice Invoice { get; set; } = default!;
+    [Parameter, EditorRequired] public PurchasingRecords Records { get; set; } = default!;
+    [Parameter] public ReviewOutcome? Outcome { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Pending { get; set; }
+    [Parameter] public DecisionView? Decision { get; set; }
+    [Parameter] public EventCallback<DecisionRequest> OnDecide { get; set; }
+
+    static string Indented(string json)
+    {
+        try { return System.Text.Json.Nodes.JsonNode.Parse(json)?.ToJsonString(InspectorJson) ?? json; }
+        catch (System.Text.Json.JsonException) { return json; }
+    }
+
+    // The real host, project and agent come from INVOICE_AGENT_ENDPOINT; placeholders keep them off a shared screen.
+    static string HttpRequest(string body) =>
+        "POST https://YOUR-RESOURCE.services.ai.azure.com/api/projects/YOUR-PROJECT/agents/invoice-reviewer/endpoint/protocols/invocations?api-version=v1&agent_session_id=<session>\n"
+        + $"Authorization: Bearer <Microsoft Entra token for {AgentWire.Scope}>\n"
+        + "Content-Type: application/json; charset=utf-8\n\n"
+        + Indented(body);
+}

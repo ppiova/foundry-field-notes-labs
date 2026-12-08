@@ -8,7 +8,7 @@ Open [site/index.html](site/index.html) in a browser. No build, package installa
 
 | Page | What it teaches | Offline boundary |
 | --- | --- | --- |
-| [Catalog](site/index.html) | Choose a lab and see the proposed learning sequence | Only Labs 001 and 002 have guides. Labs 003-008 are planned, not runnable. |
+| [Catalog](site/index.html) | Choose a lab and see the proposed learning sequence | Only Labs 001 and 002 have guides. Labs 003 and 004 link to their READMEs in the repository; Labs 005-008 are planned, not runnable. |
 | [Lab 001: Support Signal](site/labs/001/index.html) | A support proposal, exact quoted evidence, and human review | Documents deterministic simulation. Its quote exercise checks string membership in the browser; it does not run the simulator, .NET, MAF, or a model. |
 | [Lab 002: Bid Review Queue](site/labs/002/index.html) | Bounded choices, threshold policy, and selective escalation | Uses recorded item 13 responses. Its threshold exercise makes no new inference call. |
 

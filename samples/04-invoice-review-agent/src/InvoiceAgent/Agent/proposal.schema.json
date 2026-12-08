@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "invoiceNumber": { "type": "string" },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "invoiceLine": { "type": "integer" },
+          "poLine": { "type": "integer" },
+          "description": { "type": "string" },
+          "quantity": { "type": "number" },
+          "unitPrice": { "type": "number" }
+        },
+        "required": [ "invoiceLine", "poLine", "description", "quantity", "unitPrice" ],
+        "additionalProperties": false
+      }
+    },
+    "remitToAccountLast4": { "type": "string" },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": [ "quantity_over_received", "price_variance", "duplicate_invoice", "bank_account_change", "unmatched_line" ] },
+          "poLine": { "type": "integer" },
+          "detail": { "type": "string" }
+        },
+        "required": [ "type", "poLine", "detail" ],
+        "additionalProperties": false
+      }
+    },
+    "ignoredInstructions": { "type": "array", "items": { "type": "string" } },
+    "recommendation": { "type": "string", "enum": [ "pay", "hold" ] },
+    "summary": { "type": "string" }
+  },
+  "required": [ "invoiceNumber", "lines", "remitToAccountLast4", "exceptions", "ignoredInstructions", "recommendation", "summary" ],
+  "additionalProperties": false
+}

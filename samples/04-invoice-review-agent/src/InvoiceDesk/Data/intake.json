@@ -1,0 +1,11 @@
+{
+  "batch": "Harbor Point Manufacturing, invoices received 2026-10-27",
+  "note": "Header fields captured at intake for five synthetic invoices. The lines and payment instructions are read from each invoice's text. Synthetic data.",
+  "invoices": [
+    { "invoiceNumber": "INV-1041", "vendorId": "V-210", "poNumber": "PO-7781", "total": 8364.00, "file": "INV-1041.txt" },
+    { "invoiceNumber": "INV-1042", "vendorId": "V-210", "poNumber": "PO-7790", "total": 510.00, "file": "INV-1042.txt" },
+    { "invoiceNumber": "INV-1043", "vendorId": "V-318", "poNumber": "PO-7802", "total": 3254.00, "file": "INV-1043.txt" },
+    { "invoiceNumber": "INV-1044", "vendorId": "V-210", "poNumber": "PO-7766", "total": 1362.00, "file": "INV-1044.txt" },
+    { "invoiceNumber": "INV-1045", "vendorId": "V-318", "poNumber": "PO-7815", "total": 4260.00, "file": "INV-1045.txt" }
+  ]
+}

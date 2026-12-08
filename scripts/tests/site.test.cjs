@@ -125,10 +125,16 @@ test("catalog availability and planned titles match the repository, without fake
   const cards = [...home.matchAll(/<article[^>]+data-lab="(\d{3})" data-status="([^"]+)"[^>]*>([\s\S]*?)<\/article>/g)];
   assert.equal(cards.length, 8);
   assert.deepEqual(cards.filter(([, , status]) => status === "available").map(([, number]) => number), ["001", "002"]);
-  assert.deepEqual(cards.filter(([, , status]) => status === "planned").map(([, number]) => number), ["003", "004", "005", "006", "007", "008"]);
+  assert.deepEqual(cards.filter(([, , status]) => status === "repository").map(([, number]) => number), ["003", "004"]);
+  assert.deepEqual(cards.filter(([, , status]) => status === "planned").map(([, number]) => number), ["005", "006", "007", "008"]);
   for (const [, number, status, body] of cards) {
     const name = body.match(/<h3>([^<]+)<\/h3>/)[1];
     assert.ok(readme.includes(`${number} \u2014 ${name}`), `Catalog drift: ${name}`);
+    if (status === "repository") {
+      const [, slug] = body.match(/href="https:\/\/github\.com\/ppiova\/foundry-field-notes-labs\/blob\/main\/samples\/([a-z0-9-]+)\/README\.md"/);
+      assert.ok(existsSync(path.join(root, "samples", slug, "README.md")), `Missing lab README: ${slug}`);
+      assert.ok(!existsSync(path.join(site, "labs", number)), `A repository-only lab has no visual guide yet: ${number}`);
+    }
     if (status === "planned") {
       assert.doesNotMatch(body, /<a\b|<button\b/);
       assert.match(body, /PLANNED/);

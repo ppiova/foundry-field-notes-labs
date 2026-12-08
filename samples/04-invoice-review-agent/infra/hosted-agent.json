@@ -1,0 +1,12 @@
+{
+  "name": "invoice-reviewer",
+  "description": "Lab 004 invoice reviewer: proposes pay or hold for synthetic invoices from read-only lookups. It has no payment path.",
+  "cpu": "0.5",
+  "memory": "1Gi",
+  "runtime": "dotnet_10",
+  "entryPoint": ["dotnet", "InvoiceAgent.dll"],
+  "dependencyResolution": "remote_build",
+  "protocol": "invocations",
+  "protocolVersion": "2.0.0",
+  "modelDeployment": "gpt-6-luna"
+}

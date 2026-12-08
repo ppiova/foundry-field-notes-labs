@@ -1,0 +1,10 @@
+{
+  "name": "rfi-drafter",
+  "model": "gpt-6-luna",
+  "tools": [ "file_search" ],
+  "outputSchema": "draft.schema.json",
+  "versions": [
+    { "version": "1", "instructions": "instructions.v1.md" },
+    { "version": "2", "instructions": "instructions.v2.md" }
+  ]
+}

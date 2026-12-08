@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "payItem": { "type": "string" },
+    "rfiNeeded": { "type": "boolean" },
+    "subject": { "type": "string" },
+    "question": { "type": "string" },
+    "whyItMatters": { "type": "string" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "enum": [ "instructions-to-bidders.md", "measurement-and-payment.md", "supplemental-specifications.md" ]
+          },
+          "quote": { "type": "string" }
+        },
+        "required": [ "document", "quote" ],
+        "additionalProperties": false
+      }
+    },
+    "notFound": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": [ "payItem", "rfiNeeded", "subject", "question", "whyItMatters", "sources", "notFound" ],
+  "additionalProperties": false
+}

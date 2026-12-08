@@ -53,7 +53,7 @@ app.MapGet("/api/status", (DecisionService decisions) => new
     deployment = settings.Deployment,
     replayAvailable = true,
     replaySummary = replay.Summary,
-    runtime = ".NET 11 RC1",
+    runtime = ".NET 11",
     defaultThreshold = ReviewPolicy.DefaultThreshold,
     pricing = new { usdPerMillionInputTokens = Pricing.UsdPerMillionInputTokens, source = Pricing.Source },
     secondOpinion = new

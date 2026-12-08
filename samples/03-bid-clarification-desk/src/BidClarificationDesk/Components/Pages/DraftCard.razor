@@ -1,0 +1,254 @@
+@using System.Globalization
+
+<FluentCard Class="@(ApprovedAt is null ? "line" : "line approved")">
+    <div class="line-top">
+        <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Informative" Content="@($"#{Line.Number}")" />
+        <h3>@Line.Description</h3>
+        <div class="money">
+            <strong>@Format.Usd(Line.Amount)</strong>
+            <span class="sub">stays in this app</span>
+        </div>
+    </div>
+    <p class="meta">@Line.Unit · Under review because: @Line.ReviewReason</p>
+    @if (Pending)
+    {
+        <p class="help">Drafting…</p>
+    }
+    else if (Error is not null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Error" Title="No draft for this line" AllowDismiss="false">@Error</FluentMessageBar>
+    }
+    else if (Outcome is not null)
+    {
+        var draft = Edited ?? Outcome.Draft;
+        var checks = DraftChecks.Run(Line, draft, Documents);
+        var sources = DraftChecks.Sources(draft, Documents);
+        var approvable = DraftChecks.Approvable(checks);
+        <div class="draft-head">
+            <FluentBadge Appearance="BadgeAppearance.Filled" Color="@(draft.RfiNeeded ? BadgeColor.Warning : BadgeColor.Success)" Content="@(draft.RfiNeeded ? "RFI needed" : "No RFI needed")" />
+            @if (Edited is not null)
+            {
+                <FluentBadge Appearance="BadgeAppearance.Tint" Color="BadgeColor.Warning" Content="Edited by you" />
+            }
+            <span class="help">@Outcome.AgentLabel@(Outcome.Fault == SimulationFault.None ? "" : $" · simulated fault: {Format.Fault(Outcome.Fault)}")</span>
+        </div>
+        <dl class="draft">
+            <dt>Subject</dt>
+            <dd>@draft.Subject</dd>
+            @if (draft.RfiNeeded || draft.Question.Length > 0)
+            {
+                <dt>Question for the owner</dt>
+                <dd class="question-text">@draft.Question</dd>
+            }
+            <dt>Why it matters</dt>
+            <dd>@draft.WhyItMatters</dd>
+        </dl>
+        <h4 class="minor">Sources</h4>
+        @if (sources.Count == 0)
+        {
+            <p class="help">No passages quoted.</p>
+        }
+        else
+        {
+            <ul class="sources">
+                @foreach (var source in sources)
+                {
+                    <li>
+                        <FluentBadge Appearance="BadgeAppearance.Tint" Color="@(source.Found ? BadgeColor.Success : BadgeColor.Danger)"
+                                     Content="@(source.Found ? "Quote verified" : source.KnownDocument ? "Not found in the document" : "Unknown document")" />
+                        <span class="doc">@source.Source.Document</span>
+                        <blockquote>@source.Source.Quote</blockquote>
+                    </li>
+                }
+            </ul>
+        }
+        @if (draft.NotFound.Count > 0)
+        {
+            <h4 class="minor">Searched for and not found</h4>
+            <ul class="not-found">
+                @foreach (var item in draft.NotFound)
+                {
+                    <li>@item</li>
+                }
+            </ul>
+        }
+        <h4 class="minor">Application checks on @(Edited is null ? "the agent's draft" : "your edited draft")</h4>
+        <ul class="checks">
+            @foreach (var check in checks)
+            {
+                <li class="@(check.Passed ? "pass" : "fail")"><span class="mark" aria-hidden="true">@(check.Passed ? "✓" : "✗")</span><strong>@check.Name</strong>: @check.Detail<span class="sr-only">@(check.Passed ? " Passed." : " Failed.")</span></li>
+            }
+        </ul>
+        @if (Edited is not null)
+        {
+            <p class="help">The agent's original draft @(Outcome.Approvable ? "passed" : "failed") its checks. It stays unchanged in the export beside your edits.</p>
+        }
+
+        <details class="edit">
+            <summary>Edit the draft</summary>
+            <div class="edit-form">
+                <label class="check"><input type="checkbox" @bind="rfiNeeded" @bind:after="Commit" /> An RFI is needed</label>
+                <label class="field" for="@($"subject-{Line.Number}")">Subject</label>
+                <input id="@($"subject-{Line.Number}")" class="native" @bind="subject" @bind:after="Commit" maxlength="200" />
+                <label class="field" for="@($"question-{Line.Number}")">Question for the owner</label>
+                <textarea id="@($"question-{Line.Number}")" class="native" rows="3" @bind="question" @bind:after="Commit" maxlength="1000"></textarea>
+                <label class="field" for="@($"why-{Line.Number}")">Why it matters</label>
+                <textarea id="@($"why-{Line.Number}")" class="native" rows="2" @bind="why" @bind:after="Commit" maxlength="600"></textarea>
+                @for (var i = 0; i < working.Count; i++)
+                {
+                    var source = working[i];
+                    var index = i;
+                    <fieldset class="source-edit">
+                        <legend>Source @(index + 1)</legend>
+                        <label class="field" for="@($"doc-{Line.Number}-{index}")">Document</label>
+                        <select id="@($"doc-{Line.Number}-{index}")" class="native" @bind="source.Document" @bind:after="Commit">
+                            @foreach (var name in Documents.Names)
+                            {
+                                <option value="@name">@name</option>
+                            }
+                            @if (!Documents.Knows(source.Document))
+                            {
+                                <option value="@source.Document">@source.Document (not a bid document)</option>
+                            }
+                        </select>
+                        <label class="field" for="@($"quote-{Line.Number}-{index}")">Quote, copied exactly from the document</label>
+                        <textarea id="@($"quote-{Line.Number}-{index}")" class="native" rows="2" @bind="source.Quote" @bind:after="Commit" maxlength="600"></textarea>
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => RemoveSource(index))">Remove source @(index + 1)</FluentButton>
+                    </fieldset>
+                }
+                <label class="field" for="@($"notfound-{Line.Number}")">Searched for and not found (one per line)</label>
+                <textarea id="@($"notfound-{Line.Number}")" class="native" rows="2" @bind="notFound" @bind:after="Commit" maxlength="1200"></textarea>
+                <div class="edit-actions">
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="AddSource" Disabled="@(working.Count >= DraftChecks.MaxSources)">Add a source</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => OnEdit.InvokeAsync(new DraftEdit(Line.Number, null)))" Disabled="@(Edited is null)">Return to the agent's draft</FluentButton>
+                </div>
+                <p class="help">Every change clears approval and runs the checks again. A quote must appear word for word in the document you choose.</p>
+            </div>
+        </details>
+
+        <details class="decision-inspector">
+            <summary>Inspect this draft</summary>
+            <p>Engine: <strong>@Outcome.AgentLabel</strong>@(Outcome.DefinitionHash is { } hash ? $" · definition hash {hash[..12]}" : "") · elapsed @Format.Seconds(Outcome.Reply.ElapsedMs). These are the input, the returned output and the application's checks; there is no model-generated rationale here.</p>
+            <ol class="inspector-steps">
+                <li><strong>Input.</strong> Number, description, unit and review reason, sent as data. Quantity and price stay here.</li>
+                <li><strong>Agent output.</strong> The JSON text below, before any edit.</li>
+                <li><strong>Application checks.</strong> The contract, the pay item, every quote against the document text, the decision, lengths, and contact details. They verify structure and quotes, not correctness.</li>
+                <li><strong>Person.</strong> Edits run the checks again; approval needs every check to pass. Nothing is sent.</li>
+            </ol>
+            <h4>Input text the agent receives</h4>
+            <pre>@AgentWire.Prompt(Line)</pre>
+            <h4>Agent output (original)</h4>
+            <pre>@Outcome.Reply.OutputText</pre>
+            @if (Outcome.Reply.Request is { } request)
+            {
+                <details class="technical-details">
+                    <summary>HTTP request and response</summary>
+                    <p>@(request.Sent ? "Live run: the request this application sent and the response it received."
+                        : Outcome.Mode == "recorded" ? "Recorded run: nothing was sent now. The request is the one this build sends to the pinned version, which the offline checks prove equal to the recorded request; the response is the one Foundry returned when it was recorded."
+                        : "Simulation: no request was sent. This is the body the live engine would send to the pinned agent version; the instructions, tools and schema stay in Foundry.")
+                        The host is a placeholder and the token is never kept.</p>
+                    <h4>Request</h4>
+                    <pre>@HttpRequest(request.Body)</pre>
+                    @if (Outcome.Reply.RawResponse is { } raw)
+                    {
+                        <h4>Response</h4>
+                        <pre>@Indented(raw)</pre>
+                        <p>File search calls: @Outcome.Reply.FileSearchCalls · cited files: @(Outcome.Reply.CitedFiles.Count == 0 ? "none reported" : string.Join(", ", Outcome.Reply.CitedFiles)) · tokens: @(Outcome.Reply.InputTokens?.ToString("N0", Us) ?? "?") in, @(Outcome.Reply.OutputTokens?.ToString("N0", Us) ?? "?") out.</p>
+                    }
+                </details>
+            }
+        </details>
+
+        <div class="actions">
+            <span class="note">@(ApprovedAt is { } at
+                ? $"Approved locally at {at.ToLocalTime().ToString("h:mm tt", Us)}. Nothing was sent."
+                : approvable ? "Every check passes on the current text. Approval keeps the draft here; nothing is sent." : "Approval is blocked until every check passes on the current text.")</span>
+            @if (ApprovedAt is not null)
+            {
+                <FluentBadge Appearance="BadgeAppearance.Filled" Color="BadgeColor.Success" Content="Approved" />
+            }
+            else
+            {
+                <FluentButton Appearance="ButtonAppearance.Primary" IconStart="@(new Icons.Regular.Size20.Checkmark())" Disabled="@(!approvable)" OnClick="@(() => OnApprove.InvokeAsync(Line.Number))">Approve draft</FluentButton>
+            }
+        </div>
+    }
+</FluentCard>
+
+@code {
+    static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
+    static readonly System.Text.Json.JsonSerializerOptions InspectorJson = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    sealed class EditableSource(string document, string quote)
+    {
+        public string Document { get; set; } = document;
+        public string Quote { get; set; } = quote;
+    }
+
+    [Parameter, EditorRequired] public ReviewLine Line { get; set; } = default!;
+    [Parameter, EditorRequired] public BidDocuments Documents { get; set; } = default!;
+    [Parameter] public DraftOutcome? Outcome { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Pending { get; set; }
+    [Parameter] public Draft? Edited { get; set; }
+    [Parameter] public DateTimeOffset? ApprovedAt { get; set; }
+    [Parameter] public EventCallback<DraftEdit> OnEdit { get; set; }
+    [Parameter] public EventCallback<string> OnApprove { get; set; }
+
+    bool rfiNeeded;
+    string subject = "", question = "", why = "", notFound = "";
+    List<EditableSource> working = [];
+    object? seenOutcome, seenEdit;
+
+    // Reload the form only when the draft it shows changes, so typing is never overwritten mid-edit.
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(seenOutcome, Outcome) && ReferenceEquals(seenEdit, Edited)) return;
+        seenOutcome = Outcome;
+        seenEdit = Edited;
+        if ((Edited ?? Outcome?.Draft) is not { } draft) return;
+        rfiNeeded = draft.RfiNeeded;
+        subject = draft.Subject;
+        question = draft.Question;
+        why = draft.WhyItMatters;
+        notFound = string.Join("\n", draft.NotFound);
+        working = draft.Sources.Select(s => new EditableSource(s.Document, s.Quote)).ToList();
+    }
+
+    Task Commit()
+    {
+        var draft = new Draft(Outcome?.Draft.PayItem ?? Line.Number, rfiNeeded, subject, question, why,
+            working.Select(s => new DraftSource(s.Document, s.Quote)).ToList(),
+            notFound.Split('\n').Select(n => n.Trim()).Where(n => n.Length > 0).ToList());
+        return OnEdit.InvokeAsync(new DraftEdit(Line.Number, draft));
+    }
+
+    Task AddSource()
+    {
+        working.Add(new EditableSource(Documents.Names.First(), ""));
+        return Commit();
+    }
+
+    Task RemoveSource(int index)
+    {
+        working.RemoveAt(index);
+        return Commit();
+    }
+
+    static string Indented(string json)
+    {
+        try { return System.Text.Json.Nodes.JsonNode.Parse(json)?.ToJsonString(InspectorJson) ?? json; }
+        catch (System.Text.Json.JsonException) { return json; }
+    }
+
+    // The real host and project come from FOUNDRY_PROJECT_ENDPOINT; placeholders keep them off a shared screen.
+    static string HttpRequest(string body) =>
+        $"POST https://YOUR-RESOURCE.services.ai.azure.com/api/projects/YOUR-PROJECT/{AgentWire.Path}\n"
+        + $"Authorization: Bearer <Microsoft Entra token for {AgentWire.Scope}>\n"
+        + "Content-Type: application/json; charset=utf-8\nAccept: application/json\n\n"
+        + Indented(body);
+}

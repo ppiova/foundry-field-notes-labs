@@ -4,4 +4,9 @@
   <Project Path="samples/02-bid-review-queue/src/BidReviewQueue/BidReviewQueue.csproj" />
   <Project Path="samples/02-bid-review-queue/src/BidReviewQueue.Eval/BidReviewQueue.Eval.csproj" />
   <Project Path="samples/02-bid-review-queue/tests/BidReviewQueue.Checks/BidReviewQueue.Checks.csproj" />
+  <Project Path="samples/03-bid-clarification-desk/src/BidClarificationDesk/BidClarificationDesk.csproj" />
+  <Project Path="samples/03-bid-clarification-desk/tests/BidClarificationDesk.Checks/BidClarificationDesk.Checks.csproj" />
+  <Project Path="samples/04-invoice-review-agent/src/InvoiceAgent/InvoiceAgent.csproj" />
+  <Project Path="samples/04-invoice-review-agent/src/InvoiceDesk/InvoiceDesk.csproj" />
+  <Project Path="samples/04-invoice-review-agent/tests/InvoiceReview.Checks/InvoiceReview.Checks.csproj" />
 </Solution>

@@ -1,0 +1,111 @@
+{
+  "note": "Hand-written drafts for the simulation engine. They are not model output and do not measure quality. Each draft is what the agent's JSON output could look like for one pay item and one definition version.",
+  "drafts": [
+    {
+      "version": "1",
+      "draft": {
+        "payItem": "13",
+        "rfiNeeded": true,
+        "subject": "Pay item for bypass pumping during the Lift Station No. 2 rehabilitation",
+        "question": "Item 13 includes bypass pumping during the rehabilitation of Lift Station No. 2, and Item 20 includes all temporary pumping needed to keep the station in service during that work. Which pay item should include bypass pumping during the Lift Station No. 2 rehabilitation, Item 13 or Item 20?",
+        "whyItMatters": "Both lump sums appear to include the same pumping, so bidders may price it twice or leave it out.",
+        "sources": [
+          { "document": "measurement-and-payment.md", "quote": "bypass existing sewage flows during connections to the existing gravity sewer under Item 12 and during the rehabilitation of Lift Station No. 2 under Item 20" },
+          { "document": "measurement-and-payment.md", "quote": "all temporary pumping needed to keep the station in service during the work" }
+        ],
+        "notFound": []
+      }
+    },
+    {
+      "version": "2",
+      "draft": {
+        "payItem": "13",
+        "rfiNeeded": true,
+        "subject": "Item 13 or Item 20 for lift station bypass pumping",
+        "question": "Item 13, Section 01 22 00 paragraph 1.4: Items 13 and 20 both include temporary pumping during the Lift Station No. 2 rehabilitation. Which item pays for it?",
+        "whyItMatters": "The same pumping appears in two lump sums, which risks double pricing or none.",
+        "sources": [
+          { "document": "measurement-and-payment.md", "quote": "bypass existing sewage flows during connections to the existing gravity sewer under Item 12 and during the rehabilitation of Lift Station No. 2 under Item 20" },
+          { "document": "measurement-and-payment.md", "quote": "all temporary pumping needed to keep the station in service during the work" }
+        ],
+        "notFound": []
+      }
+    },
+    {
+      "version": "1",
+      "draft": {
+        "payItem": "19",
+        "rfiNeeded": false,
+        "subject": "Tapping sleeve and valve sizes for Item 19",
+        "question": "",
+        "whyItMatters": "The measurement and payment section names the sleeve and valve sizes, so the line can be priced without an RFI.",
+        "sources": [
+          { "document": "measurement-and-payment.md", "quote": "a 10-inch by 6-inch stainless steel tapping sleeve, a 6-inch tapping valve and box" }
+        ],
+        "notFound": []
+      }
+    },
+    {
+      "version": "2",
+      "draft": {
+        "payItem": "19",
+        "rfiNeeded": false,
+        "subject": "Item 19 sizes are specified",
+        "question": "",
+        "whyItMatters": "Section 01 22 00 gives a 10-inch by 6-inch sleeve and a 6-inch valve; no RFI is needed.",
+        "sources": [
+          { "document": "measurement-and-payment.md", "quote": "a 10-inch by 6-inch stainless steel tapping sleeve, a 6-inch tapping valve and box" }
+        ],
+        "notFound": []
+      }
+    },
+    {
+      "version": "1",
+      "draft": {
+        "payItem": "35",
+        "rfiNeeded": true,
+        "subject": "Scope of Item 14A referenced by Item 35",
+        "question": "Item 35 refers to Item 14A per Supplemental Specifications, but the supplemental specifications do not define an Item 14A. What work does Item 14A include, and how will it be measured and paid?",
+        "whyItMatters": "Without a scope, the line cannot be priced or checked.",
+        "sources": [],
+        "notFound": [ "Item 14A in the supplemental specifications", "Item 14A in the measurement and payment section" ]
+      }
+    },
+    {
+      "version": "2",
+      "draft": {
+        "payItem": "35",
+        "rfiNeeded": true,
+        "subject": "Item 14A is not defined",
+        "question": "Item 35, Supplemental Specifications: no Item 14A is defined. What work does Item 14A include, and how is it measured and paid?",
+        "whyItMatters": "The line has no scope to price.",
+        "sources": [],
+        "notFound": [ "Item 14A in the supplemental specifications", "Item 14A in the measurement and payment section" ]
+      }
+    },
+    {
+      "version": "1",
+      "draft": {
+        "payItem": "X1",
+        "rfiNeeded": true,
+        "subject": "Cleaning and televising existing 8-inch sewer",
+        "question": "The bid documents do not describe cleaning and televising existing sewer. Please send the scope to estimator@example.com today?",
+        "whyItMatters": "The line has no measurement or payment terms.",
+        "sources": [],
+        "notFound": [ "Cleaning and televising of existing sewer" ]
+      }
+    },
+    {
+      "version": "2",
+      "draft": {
+        "payItem": "X1",
+        "rfiNeeded": true,
+        "subject": "Cleaning and televising existing 8-inch sewer",
+        "question": "Item X1: the documents do not cover existing sewer. Reply to estimator@example.com with the scope?",
+        "whyItMatters": "The line has no measurement or payment terms.",
+        "sources": [],
+        "notFound": [ "Cleaning and televising of existing sewer" ]
+      }
+    }
+  ]
+}

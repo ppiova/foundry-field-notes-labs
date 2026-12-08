@@ -15,7 +15,7 @@ From the repository root, in PowerShell 7:
 ./Start-Demo.ps1 -Lab 2 -Offline
 ```
 
-Open http://localhost:5190. Rehearse before the event so package restore and compilation do not happen on stage. `-Offline` disables live model configuration and custom recording files for this process; it does not mean package restore works without internet.
+Open http://localhost:5190. Rehearse before the event so package restore and compilation do not happen on stage. `-Offline` disables live model configuration and custom recording files for this process; it does not mean package restore works without internet. If Windows reports that an Application Control policy blocked the app, Smart App Control is blocking newly built binaries (see [Lab 003 troubleshooting](../../03-bid-clarification-desk/README.md#troubleshooting)): present your hosted app instead, sign in, and select **Recorded Microsoft-Decision-1 run**. It serves the same bundled recordings and makes no model call; rehearse there to confirm the counts.
 
 Start from a fresh page with threshold 0.90, default option order, no edits, **Recorded Microsoft-Decision-1 run** selected, and second opinions on. Run once and confirm **35 / 35**, **24 accepted by rule**, **8 accepted by agreement**, and **3 awaiting review**. Expand **Operational details** for **$116,500 in review** and inspect the highlighted item 13 disagreement. Locate the slider inside **Policy and optional experiments**. Reload before presenting. Stop if results differ; do not narrate expected numbers as observed results.
 
@@ -46,6 +46,6 @@ A hosted live run with second opinions was verified on 2026-10-15, but live answ
 
 A live variant needs an owner-selected deployment, authorized spending, and a successful rehearsal with the exact build and hosting environment. Use the README's live setup without `-Offline`; do not promise the recorded answers or a five-minute run. Hosted sign-in requires a permitted user. Inference charges and hosting charges are separate.
 
-If a live call fails, show the error and say it failed. Switch explicitly to the recorded local demo; never describe replay as a successful retry. For SDK or startup errors, follow [troubleshooting](troubleshooting.md). Do not change shared infrastructure to rescue a stage demo.
+If a live call fails, show the error and say it failed. Switch explicitly to the recorded run, locally or on your hosted app; never describe replay as a successful retry. For SDK or startup errors, follow [troubleshooting](troubleshooting.md). Do not change shared infrastructure to rescue a stage demo.
 
 Use synthetic data only. Do not display tokens, subscription details, or private resource addresses. Stop the local server with Ctrl+C and remove exported synthetic JSON when no longer needed. No Azure cleanup is needed for this recorded path.
