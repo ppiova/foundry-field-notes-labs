@@ -15,9 +15,9 @@ TokenCredential credential = hosted ? new DefaultAzureCredential() : new AzureCl
 IReviewModel model = modelSetting switch
 {
     "scripted" => ScriptedModel.Bundled(),
-    { Length: > 0 } deployment when Uri.TryCreate(projectEndpoint, UriKind.Absolute, out var endpoint) =>
+    { Length: > 0 } deployment when Uri.TryCreate(projectEndpoint, UriKind.Absolute, out var endpoint) && (endpoint.Scheme == Uri.UriSchemeHttps || endpoint.IsLoopback) =>
         new FoundryModel(new HttpClient { Timeout = TimeSpan.FromSeconds(90) }, endpoint, deployment, credential),
-    _ => throw new InvalidOperationException("Set INVOICE_AGENT_MODEL to a model deployment name (with FOUNDRY_PROJECT_ENDPOINT) or to 'scripted'."),
+    _ => throw new InvalidOperationException("Set INVOICE_AGENT_MODEL to a model deployment name (with FOUNDRY_PROJECT_ENDPOINT) or to 'scripted'. The endpoint must be an HTTPS URL."),
 };
 IRecordsSource records = recordsSetting switch
 {

@@ -54,7 +54,9 @@ public static class ProposalContract
     static JsonArray Array(JsonNode? node, string name) => node as JsonArray ?? throw new InvalidDataException($"{name} must be a list.");
     static string Text(JsonNode? node, string name) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw new InvalidDataException($"{name} must be text.");
     static int Int(JsonNode? node, string name) => node is JsonValue v && v.TryGetValue<int>(out var i) ? i : throw new InvalidDataException($"{name} must be a whole number.");
-    static decimal Number(JsonNode? node, string name) => node is JsonValue v && v.TryGetValue<decimal>(out var d) && d >= 0 ? d : throw new InvalidDataException($"{name} must be a non-negative number.");
+    // A bound well above any real quantity or price, so the application's arithmetic on a proposal cannot overflow.
+    public const decimal MaxAmount = 1_000_000_000m;
+    static decimal Number(JsonNode? node, string name) => node is JsonValue v && v.TryGetValue<decimal>(out var d) && d is >= 0 and <= MaxAmount ? d : throw new InvalidDataException($"{name} must be a number from 0 to {MaxAmount:N0}.");
 }
 
 public enum ExceptionState { Verified, Unverified, Missed }

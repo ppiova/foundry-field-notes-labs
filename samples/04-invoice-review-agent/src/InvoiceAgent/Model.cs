@@ -54,7 +54,10 @@ public sealed class FoundryModel(HttpClient http, Uri projectEndpoint, string de
     static readonly string Instructions = Resources.Text("agent/instructions.md").Replace("\r\n", "\n").Trim();
 
     public string Label => deployment;
-    public Uri RequestUri { get; } = new(projectEndpoint.ToString().TrimEnd('/') + "/openai/v1/responses");
+    // The bearer token goes to this address, so it must be HTTPS; plain HTTP is allowed only to a loopback address for a local stub.
+    public Uri RequestUri { get; } = projectEndpoint.Scheme == Uri.UriSchemeHttps || (projectEndpoint.Scheme == Uri.UriSchemeHttp && projectEndpoint.IsLoopback)
+        ? new(projectEndpoint.ToString().TrimEnd('/') + "/openai/v1/responses")
+        : throw new ArgumentException("FOUNDRY_PROJECT_ENDPOINT must be an HTTPS URL.", nameof(projectEndpoint));
 
     public static JsonObject BuildRequest(string deployment, string input) => new()
     {
@@ -94,13 +97,21 @@ public sealed class FoundryModel(HttpClient http, Uri projectEndpoint, string de
     /// <summary>Accepts only a completed response with output text and no refusal.</summary>
     public static ModelReply Parse(string json, long elapsedMs)
     {
-        if (JsonNode.Parse(json) is not JsonObject body || (string?)body["status"] != "completed") throw new ModelException("The model did not complete its response.");
-        var content = (body["output"] as JsonArray ?? []).OfType<JsonObject>().Where(o => (string?)o["type"] == "message")
-            .SelectMany(o => (o["content"] as JsonArray ?? []).OfType<JsonObject>()).ToList();
-        if (content.Any(c => (string?)c["type"] == "refusal")) throw new ModelException("The model refused to answer.");
-        var text = string.Concat(content.Where(c => (string?)c["type"] == "output_text").Select(c => (string?)c["text"]));
-        if (text.Length == 0) throw new ModelException("The model returned no output text.");
-        var usage = body["usage"] as JsonObject;
-        return new ModelReply(text, (int?)usage?["input_tokens"], (int?)usage?["output_tokens"], elapsedMs);
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject body || (string?)body["status"] != "completed") throw new ModelException("The model did not complete its response.");
+            var content = (body["output"] as JsonArray ?? []).OfType<JsonObject>().Where(o => (string?)o["type"] == "message")
+                .SelectMany(o => (o["content"] as JsonArray ?? []).OfType<JsonObject>()).ToList();
+            if (content.Any(c => (string?)c["type"] == "refusal")) throw new ModelException("The model refused to answer.");
+            var text = string.Concat(content.Where(c => (string?)c["type"] == "output_text").Select(c => (string?)c["text"]));
+            if (text.Length == 0) throw new ModelException("The model returned no output text.");
+            var usage = body["usage"] as JsonObject;
+            return new ModelReply(text, (int?)usage?["input_tokens"], (int?)usage?["output_tokens"], elapsedMs);
+        }
+        // A truncated body, or a field of another type than documented, is a model error with a clear message, never a 500.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
+        {
+            throw new ModelException("The model's response could not be read.");
+        }
     }
 }

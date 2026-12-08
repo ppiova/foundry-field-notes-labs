@@ -25,6 +25,12 @@ sealed class DeskService(PurchasingRecords records, SimulationEngine simulation,
     ILogger<DeskService> logger)
 {
     const int TimeoutSeconds = 120;
+    const int MaxRememberedReviews = 5_000;
+
+    // Whether the latest review of an invoice in a mode and session passed every check. A person may approve payment only
+    // for a review the application itself verified, whoever calls the API; a new review replaces the earlier one.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> payable = new();
+    static string ReviewKey(string mode, string sessionId, string invoiceNumber) => $"{mode}|{sessionId}|{invoiceNumber}";
 
     public PurchasingRecords Records => records;
     public AgentSettings Settings => settings;
@@ -54,15 +60,30 @@ sealed class DeskService(PurchasingRecords records, SimulationEngine simulation,
             logger.LogWarning("The proposal failed its contract: {Reason}", ex.Message);
             throw new ReviewFailure(502, $"The proposal did not match its contract: {ex.Message} No proposal is shown.");
         }
-        var findings = MatchChecks.Findings(invoice, proposal, records);
-        return new ReviewOutcome(invoice, engine.Mode, reply, proposal, MatchChecks.Rows(invoice, proposal, records),
-            MatchChecks.Reconcile(proposal.Exceptions, findings), MatchChecks.Run(invoice, proposal, records));
+        ReviewOutcome outcome;
+        try
+        {
+            var findings = MatchChecks.Findings(invoice, proposal, records);
+            outcome = new ReviewOutcome(invoice, engine.Mode, reply, proposal, MatchChecks.Rows(invoice, proposal, records),
+                MatchChecks.Reconcile(proposal.Exceptions, findings), MatchChecks.Run(invoice, proposal, records));
+        }
+        catch (OverflowException)
+        {
+            // Amounts the contract accepts can still overflow decimal arithmetic; the proposal is wrong, not the application.
+            payable[ReviewKey(engine.Mode, sessionId, invoice.InvoiceNumber)] = false;
+            throw new ReviewFailure(502, "The proposal's amounts are too large to check. No proposal is shown.");
+        }
+        if (payable.Count >= MaxRememberedReviews) payable.Clear();
+        payable[ReviewKey(engine.Mode, sessionId, invoice.InvoiceNumber)] = outcome.PayAllowed;
+        return outcome;
     }
 
     /// <summary>Sends a person's decision to the agent's session in a live run. Returns the agent's response, or null when there is no agent session.</summary>
     public async Task<JsonObject?> DecideAsync(string mode, string sessionId, string invoiceNumber, string action, string reviewer, CancellationToken ct)
     {
         if (action is not ("pay" or "hold")) throw new ReviewFailure(400, "The decision must be pay or hold.");
+        if (action == "pay" && !(payable.TryGetValue(ReviewKey(mode, sessionId, invoiceNumber), out var allowed) && allowed))
+            throw new ReviewFailure(409, "Pay is blocked: this invoice has no review in this session whose checks all pass. Nothing was recorded.");
         if (mode != "live") return null;
         if (live is null) throw new ReviewFailure(503, $"The live engine is not configured. {settings.Problem}");
         return await Guard(token => live.DecideAsync(sessionId, invoiceNumber, action, reviewer, token), "Nothing was recorded.", ct);

@@ -10,7 +10,10 @@ $script:AppRoot = Join-Path $script:SampleRoot 'src/BidClarificationDesk'
 
 function Assert-ProjectEndpoint([string]$Endpoint) {
     $parsed = $null
-    if (![uri]::TryCreate($Endpoint, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne 'https' -or $parsed.AbsolutePath -notmatch '^/api/projects/[A-Za-z0-9._-]{1,64}/?$') {
+    # The bearer token goes to this host, so only a Foundry resource host with the default port and no credentials qualifies.
+    if (![uri]::TryCreate($Endpoint, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne 'https' -or $parsed.IsDefaultPort -eq $false -or $parsed.UserInfo -or
+        $parsed.Query -or $parsed.Fragment -or $parsed.DnsSafeHost -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,62}\.services\.ai\.azure\.com$' -or
+        $parsed.AbsolutePath -notmatch '^/api/projects/[A-Za-z0-9._-]{1,64}/?$') {
         throw 'ProjectEndpoint must be a Foundry project endpoint: https://<resource>.services.ai.azure.com/api/projects/<project>.'
     }
     $parsed.GetLeftPart([UriPartial]::Authority) + $parsed.AbsolutePath.TrimEnd('/')
@@ -80,5 +83,27 @@ function Test-PublishedDefinition($Published, $Definition, $Version) {
     $tools = @($d.tools)
     $d.kind -eq 'prompt' -and $d.model -eq $Definition.Model -and "$($d.instructions)".Replace("`r`n", "`n").Trim() -ceq $Version.Instructions -and
         $tools.Count -eq 1 -and $tools[0].type -eq 'file_search' -and $format.type -eq 'json_schema' -and $format.strict -eq $true -and
-        (($format.schema | ConvertTo-Json -Depth 40 -Compress) -ceq ($Definition.Schema | ConvertTo-Json -Depth 40 -Compress))
+        (Test-JsonEqual $format.schema $Definition.Schema)
+}
+
+# Structural JSON equality: objects match by key set whatever the order, arrays by position, strings exactly, numbers by value.
+function Test-JsonEqual($Left, $Right) {
+    if ($null -eq $Left -or $null -eq $Right) { return $null -eq $Left -and $null -eq $Right }
+    if ($Left -is [System.Collections.IDictionary] -or $Right -is [System.Collections.IDictionary]) {
+        if ($Left -isnot [System.Collections.IDictionary] -or $Right -isnot [System.Collections.IDictionary] -or $Left.Count -ne $Right.Count) { return $false }
+        foreach ($key in $Left.Keys) {
+            if (!$Right.Contains($key) -or !(Test-JsonEqual $Left[$key] $Right[$key])) { return $false }
+        }
+        return $true
+    }
+    if (($Left -is [System.Collections.IEnumerable] -and $Left -isnot [string]) -or ($Right -is [System.Collections.IEnumerable] -and $Right -isnot [string])) {
+        if ($Left -is [string] -or $Right -is [string]) { return $false }
+        $l = @($Left); $r = @($Right)
+        if ($l.Count -ne $r.Count) { return $false }
+        for ($i = 0; $i -lt $l.Count; $i++) { if (!(Test-JsonEqual $l[$i] $r[$i])) { return $false } }
+        return $true
+    }
+    if ($Left -is [string] -or $Right -is [string]) { return $Left -is [string] -and $Right -is [string] -and $Left -ceq $Right }
+    if ($Left -is [bool] -or $Right -is [bool]) { return $Left -is [bool] -and $Right -is [bool] -and $Left -eq $Right }
+    $Left -eq $Right
 }

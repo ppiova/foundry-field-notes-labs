@@ -19,6 +19,8 @@ try {
     Write-Output 'PASS: Every PowerShell script parses'
     & (Join-Path $PSScriptRoot 'Test-Startup.ps1')
     & (Join-Path $PSScriptRoot 'Test-DeploymentAccount.ps1')
+    & (Join-Path $PSScriptRoot '../samples/03-bid-clarification-desk/scripts/Test-FoundryProject.ps1')
+    & (Join-Path $PSScriptRoot '../samples/04-invoice-review-agent/scripts/Test-HostedAgent.ps1')
     # Run them from a scope with its own az and Invoke-WebRequest: the fakes must win, and these must survive.
     & {
         function az { throw 'The offline Azure checks reached the caller''s az.' }

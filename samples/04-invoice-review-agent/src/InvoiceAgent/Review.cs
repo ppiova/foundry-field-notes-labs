@@ -49,6 +49,7 @@ public sealed class ReviewService(IRecordsSource records, IReviewModel model)
         JsonObject proposal;
         try { proposal = JsonNode.Parse(reply.OutputText) as JsonObject ?? throw new ModelException("The proposal is not a JSON object."); }
         catch (JsonException) { throw new ModelException("The proposal is not valid JSON."); }
+        if (ProposalValidator.Validate(proposal) is { } problem) throw new ModelException($"The proposal does not follow the schema: {problem}");
         if ((string?)proposal["invoiceNumber"] != invoice.InvoiceNumber) throw new ModelException("The proposal names another invoice.");
         return new ReviewOutcome(proposal, trace, model.Label, reply.InputTokens, reply.OutputTokens, reply.ElapsedMs);
     }

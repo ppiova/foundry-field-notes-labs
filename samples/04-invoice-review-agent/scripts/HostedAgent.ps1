@@ -12,7 +12,10 @@ $script:DeskRoot = Join-Path $script:SampleRoot 'src/InvoiceDesk'
 
 function Assert-ProjectEndpoint([string]$Endpoint) {
     $parsed = $null
-    if (![uri]::TryCreate($Endpoint, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne 'https' -or $parsed.AbsolutePath -notmatch '^/api/projects/[A-Za-z0-9._-]{1,64}/?$') {
+    # The bearer token goes to this host, so only a Foundry resource host with the default port and no credentials qualifies.
+    if (![uri]::TryCreate($Endpoint, [UriKind]::Absolute, [ref]$parsed) -or $parsed.Scheme -ne 'https' -or $parsed.IsDefaultPort -eq $false -or $parsed.UserInfo -or
+        $parsed.Query -or $parsed.Fragment -or $parsed.DnsSafeHost -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,62}\.services\.ai\.azure\.com$' -or
+        $parsed.AbsolutePath -notmatch '^/api/projects/[A-Za-z0-9._-]{1,64}/?$') {
         throw 'ProjectEndpoint must be a Foundry project endpoint: https://<resource>.services.ai.azure.com/api/projects/<project>.'
     }
     $parsed.GetLeftPart([UriPartial]::Authority) + $parsed.AbsolutePath.TrimEnd('/')

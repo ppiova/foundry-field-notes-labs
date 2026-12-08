@@ -7,6 +7,7 @@
 - .NET 11 SDK 11.0.100 (released 2026-11-10) replaces the release candidate; lockfiles were regenerated for it.
 - Root and lab READMEs show each lab's offline first success; Labs 002 to 004 have code walkthroughs checked against their sources.
 - The field guide portal lists Labs 003 and 004 with links to their READMEs and the accounts payable sequence for Labs 005 to 008.
+- Review fixes for Labs 003 and 004: scripts and the Lab 004 agent send a bearer token only to a Foundry resource host over HTTPS; Lab 003 compares a published schema structurally; the Lab 004 agent validates a proposal against its whole schema and reports malformed model responses as errors; the Lab 004 application allows a pay decision only after a review whose checks all passed, bounds the amounts it checks, and reports truncated agent responses as invalid. Each fix has a check that fails without it.
 - Historical live observations for Labs 003 and 004 are preserved in their verification records; no live inference was performed to prepare this update.
 
 ## Initial snapshot - 2026-10-15

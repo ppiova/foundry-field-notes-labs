@@ -59,6 +59,23 @@ public static class AgentWire
     /// <summary>Reads the agent's response envelope. The proposal inside it is checked separately.</summary>
     public static AgentReply ParseEnvelope(string engine, string json, string request, bool sent, long elapsedMs)
     {
+        try { return ReadEnvelope(engine, json, request, sent, elapsedMs); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
+        {
+            // A truncated body, or a field of another type than the contract names, is an invalid response, not an unhandled exception.
+            throw new InvalidDataException("The agent's response is not valid JSON of the expected shape.", ex);
+        }
+    }
+
+    /// <summary>Parses a JSON object response, reporting malformed JSON as an invalid response.</summary>
+    public static JsonObject ParseObject(string json, string what)
+    {
+        try { return JsonNode.Parse(json) as JsonObject ?? throw new InvalidDataException($"{what} is not a JSON object."); }
+        catch (JsonException ex) { throw new InvalidDataException($"{what} is not valid JSON.", ex); }
+    }
+
+    static AgentReply ReadEnvelope(string engine, string json, string request, bool sent, long elapsedMs)
+    {
         if (JsonNode.Parse(json) is not JsonObject body) throw new InvalidDataException("The agent's response is not a JSON object.");
         var agent = body["agent"] as JsonObject;
         var model = body["model"] as JsonObject;
@@ -194,7 +211,7 @@ sealed class AgentClient(HttpClient http, AgentSettings settings, TokenCredentia
     public async Task<JsonObject> DecideAsync(string sessionId, string invoiceNumber, string action, string reviewer, CancellationToken ct)
     {
         var text = await PostAsync(AgentWire.Serialize(AgentWire.BuildDecision(invoiceNumber, action, reviewer)), sessionId, ct);
-        return JsonNode.Parse(text) as JsonObject ?? throw new InvalidDataException("The agent's decision response is not a JSON object.");
+        return AgentWire.ParseObject(text, "The agent's decision response");
     }
 
     async Task<string> PostAsync(string body, string sessionId, CancellationToken ct)

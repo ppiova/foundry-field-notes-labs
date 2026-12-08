@@ -83,6 +83,24 @@ var swapped = new Agent.ReviewService(new Agent.BundledRecords(), new FixedModel
 Check(await AgentFails(() => swapped.ReviewAsync(submission, CancellationToken.None)) && await AgentFails(() => new Agent.ReviewService(new Agent.BundledRecords(), new FixedModel("{ not json")).ReviewAsync(submission, CancellationToken.None))
     && await AgentFails(() => new Agent.ReviewService(new Agent.BundledRecords(), other).ReviewAsync(submission, CancellationToken.None)),
     "The agent refuses a proposal for another invoice, invalid JSON, and an invoice it has no scripted proposal for");
+// A proposal must follow the whole schema, not only name the right invoice: the application reads every field.
+Check(await AgentFails(() => new Agent.ReviewService(new Agent.BundledRecords(), new FixedModel("""{"invoiceNumber":"INV-1045"}""")).ReviewAsync(submission, CancellationToken.None)),
+    "A proposal that names the invoice but leaves out the schema's other fields is an error");
+var validProposal = (JsonObject)reviewed.Proposal.DeepClone();
+JsonObject Mutated(Action<JsonObject> change) { var copy = (JsonObject)validProposal.DeepClone(); change(copy); return copy; }
+Check(Agent.ProposalValidator.Validate(validProposal) is null && Agent.ProposalValidator.Validate(Mutated(p => p["exceptions"]![0]!["poLine"] = 2)) is null, "A proposal that follows the schema validates");
+Check(new[]
+{
+    Mutated(p => p["recommendation"] = "approve"),                                  // not in the enum
+    Mutated(p => p["summary"] = 42),                                                // wrong type
+    Mutated(p => p["lines"] = "none"),                                              // not an array
+    Mutated(p => p["lines"]![0]!["quantity"] = "ten"),                              // nested wrong type
+    Mutated(p => p["lines"]![0]!["invoiceLine"] = 1.5),                             // not an integer
+    Mutated(p => p["exceptions"]![0]!["type"] = "made_up"),                         // nested enum
+    Mutated(p => p["unexpected"] = true),                                           // additional property
+    Mutated(p => p["exceptions"]![0]!.AsObject().Remove("detail")),                 // missing nested field
+    Mutated(p => p["ignoredInstructions"] = new JsonArray(7)),                      // wrong item type
+}.All(p => Agent.ProposalValidator.Validate(p) is not null), "A proposal with a wrong type, an unknown value, an extra field or a missing field is refused");
 static async Task<bool> AgentFails(Func<Task> call)
 {
     try { await call(); return false; }
@@ -122,6 +140,14 @@ var parsedModel = Agent.FoundryModel.Parse(ModelResponse(), 900);
 Check(parsedModel.OutputText.Contains("INV-1045") && parsedModel.InputTokens == 2100 && parsedModel.OutputTokens == 300, "A completed model response yields the text and usage");
 Check(Throws(() => Agent.FoundryModel.Parse(ModelResponse("incomplete"), 0)) && Throws(() => Agent.FoundryModel.Parse(ModelResponse(refusal: true), 0)), "Incomplete and refused model responses are errors");
 static bool Throws(Action action) { try { action(); return false; } catch (Agent.ModelException) { return true; } }
+Check(Throws(() => Agent.FoundryModel.Parse(ModelResponse()[..40], 0)) && Throws(() => Agent.FoundryModel.Parse("not json", 0))
+    && Throws(() => Agent.FoundryModel.Parse(ModelResponse().Replace("\"input_tokens\":2100", "\"input_tokens\":\"many\""), 0)),
+    "A truncated or malformed model response, or usage of the wrong type, is a model error and not an unhandled exception");
+Check(Throws(() => Agent.FoundryModel.Parse(ModelResponse().Replace("\"input_tokens\":2100", "\"input_tokens\":99999999999"), 0)), "Usage beyond an integer is a model error");
+var plainHttp = false;
+try { _ = new Agent.FoundryModel(new HttpClient(), new Uri("http://example.services.ai.azure.com/api/projects/p"), "d", new FakeCredential()); } catch (ArgumentException) { plainHttp = true; }
+Check(plainHttp && new Agent.FoundryModel(new HttpClient(), new Uri("http://localhost:5000/api/projects/p"), "d", new FakeCredential()).RequestUri.Host == "localhost",
+    "The model client refuses to send a token over plain HTTP, except to a loopback stub");
 
 // The model client against a local stub: a token for the project scope, one retry after HTTP 429.
 var modelCalls = 0;
@@ -198,6 +224,8 @@ Reject(() => ProposalContract.Parse(With(p => p.Remove("summary"))), "Reject a p
 Reject(() => ProposalContract.Parse(With(p => p["recommendation"] = "approve")), "Reject a recommendation other than pay or hold");
 Reject(() => ProposalContract.Parse(With(p => p["exceptions"] = new JsonArray(new JsonObject { ["type"] = "fraud", ["poLine"] = 0, ["detail"] = "x" }))), "Reject an unknown exception type");
 Reject(() => ProposalContract.Parse(With(p => p["lines"]![0]!["quantity"] = -1)), "Reject a negative quantity");
+Reject(() => ProposalContract.Parse(With(p => p["lines"]![0]!["quantity"] = 79_228_162_514_264_337_593_543_950_335m)), "Reject a quantity too large for the application's arithmetic");
+Reject(() => ProposalContract.Parse(With(p => p["lines"]![0]!["unitPrice"] = 1e300)), "Reject a price beyond what a decimal can hold");
 
 // Engine selection fails explicitly; nothing falls back to simulation.
 Check(await FailureStatus(() => desk.ReviewAsync(inv1045, "live", "s-3", SimulationFault.None, CancellationToken.None)) == 503, "An unconfigured live engine is refused without falling back to simulation");
@@ -243,6 +271,39 @@ var deciding = new DeskService(records, simulation, null, settings, new AgentCli
 var decided = await deciding.DecideAsync("live", "s-6", "INV-1045", "hold", "Reviewer", CancellationToken.None);
 Check((string?)decided?["status"] == "decided" && JsonNode.DeepEquals(JsonNode.Parse(decisionStub.Requests.Single().Body), AgentWire.BuildDecision("INV-1045", "hold", "Reviewer")),
     "A live decision goes to the same agent session");
+
+// Paying needs a review in this mode and session whose checks all pass, whoever calls the API; a new review replaces the old one.
+var sentBefore = decisionStub.Requests.Count;
+Check(await FailureStatus(() => deciding.DecideAsync("live", "s-6", "INV-1041", "pay", "Reviewer", CancellationToken.None)) == 409 && decisionStub.Requests.Count == sentBefore,
+    "A pay decision for an invoice never reviewed in the session is refused, and nothing is sent to the agent");
+Check(await desk.DecideAsync("simulation", "s-1", "INV-1041", "pay", "Reviewer", CancellationToken.None) is null
+    && await FailureStatus(() => desk.DecideAsync("simulation", "s-1", "INV-1045", "pay", "Reviewer", CancellationToken.None)) == 409
+    && await FailureStatus(() => desk.DecideAsync("simulation", "s-other", "INV-1041", "pay", "Reviewer", CancellationToken.None)) == 409
+    && await FailureStatus(() => desk.DecideAsync("recorded", "s-1", "INV-1041", "pay", "Reviewer", CancellationToken.None)) == 409,
+    "Pay is allowed only for the invoice, session and mode whose review passed every check");
+await desk.ReviewAsync(InvoiceNumbered("INV-1041"), "simulation", "s-re", SimulationFault.None, CancellationToken.None);
+var payFirst = await desk.DecideAsync("simulation", "s-re", "INV-1041", "pay", "Reviewer", CancellationToken.None);
+await desk.ReviewAsync(InvoiceNumbered("INV-1041"), "simulation", "s-re", SimulationFault.InventedException, CancellationToken.None);
+Check(payFirst is null && await FailureStatus(() => desk.DecideAsync("simulation", "s-re", "INV-1041", "pay", "Reviewer", CancellationToken.None)) == 409
+    && await desk.DecideAsync("simulation", "s-re", "INV-1041", "hold", "Reviewer", CancellationToken.None) is null,
+    "A later review that fails a check withdraws the permission to pay, and holding stays possible");
+var livePay = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(AgentWire.Serialize(outcomes["INV-1041"].Reply.ProposalJson is null ? new JsonObject() : new JsonObject { ["sessionId"] = "s-7", ["proposal"] = outcomes["INV-1041"].Reply.ProposalJson!.DeepClone() })) });
+var livePayDesk = new DeskService(records, simulation, null, settings, new AgentClient(new HttpClient(livePay), settings, agentCredential), NullLogger<DeskService>.Instance);
+await livePayDesk.ReviewAsync(InvoiceNumbered("INV-1041"), "live", "s-7", SimulationFault.None, CancellationToken.None);
+Check(await livePayDesk.DecideAsync("live", "s-7", "INV-1041", "pay", "Reviewer", CancellationToken.None) is not null && livePay.Requests.Count == 2,
+    "After a live review that passes, a pay decision reaches the agent");
+
+// A truncated or mistyped agent response is an invalid response with no proposal, never an unhandled exception.
+async Task<int?> LiveStatus(string reply) => await FailureStatus(() => new DeskService(records, simulation, null, settings,
+    new AgentClient(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(reply) })), settings, agentCredential),
+    NullLogger<DeskService>.Instance).ReviewAsync(inv1045, "live", "s-8", SimulationFault.None, CancellationToken.None));
+Check(await LiveStatus("""{"agent":{"name":"invoice-rev""") == 502 && await LiveStatus("""{"model":{"inputTokens":"many"},"proposal":{}}""") == 502
+    && await LiveStatus("""{"model":{"inputTokens":99999999999},"proposal":{}}""") == 502 && await LiveStatus("[]") == 502,
+    "A truncated, mistyped or oversized agent response is a 502 with no proposal");
+Check(await FailureStatus(() => new DeskService(records, simulation, null, settings,
+    new AgentClient(new HttpClient(new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"status":"deci""") })), settings, agentCredential),
+    NullLogger<DeskService>.Instance).DecideAsync("live", "s-9", "INV-1045", "hold", "Reviewer", CancellationToken.None)) == 502,
+    "A truncated decision response is a 502, and nothing is reported as recorded");
 
 Check(Pricing.Estimate(1_000_000, 1_000_000) == 0.66m && Pricing.Estimate(null, 1) is null, "Model cost is estimated from tokens; hosted compute is not");
 
